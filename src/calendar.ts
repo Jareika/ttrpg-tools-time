@@ -14,6 +14,7 @@ import type {
   FantasyWeatherProfileMapping,
   FantasyMonthDay,
   FantasyEra,
+  FantasyEpoch,
   FantasyDate,
   FantasyYearDisplayConfig,
   FantasyMonth,
@@ -112,6 +113,7 @@ export const DEFAULT_CALENDAR_DEFINITION: FantasyCalendarDefinition = {
   weatherProfile: { ...DEFAULT_WEATHER_PROFILE },
   moons: [],
   eras: buildDefaultEras("Era"),
+  epochs: [],
   yearNames: [],
   namedWeeks: [],
   startWeekdayIndex: 0,
@@ -219,6 +221,7 @@ export function normalizeCalendarFile(raw: unknown): CalendarFile {
 	weekdayAbbreviationLength: rawDefinition.weekdayAbbreviationLength,
     months: rawDefinition.months,
     eras: rawDefinition.eras,
+	epochs: rawDefinition.epochs,
     moons: rawDefinition.moons,
     leapMonths: rawDefinition.leapMonths,
 	leapDays: rawDefinition.leapDays,
@@ -320,6 +323,7 @@ function normalizeDefinition(raw: unknown): FantasyCalendarDefinition {
     intercalaryDays,
     weatherProfile,
     eras: readEras(record.eras, readString(record.eraLabel, DEFAULT_CALENDAR_DEFINITION.eraLabel), normalizedMonths),
+	epochs: readEpochs(record.epochs, normalizedMonths),
     moons: readMoons(record.moons),
     yearNames: readNamedYears(record.yearNames),
 	namedWeeks: readNamedWeeks(record.namedWeeks),
@@ -732,6 +736,71 @@ function readEras(
     .sort(compareEraStarts);
 }
 
+function readEpochs(
+  raw: unknown,
+  months: FantasyMonth[]
+): FantasyEpoch[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  return raw
+    .map((entry, index) => {
+      const record = asRecord(entry);
+      const name = readString(record.name, `Epoch ${index + 1}`);
+	  const shortName = readString(record.shortName, `EPOCH${index + 1}`);
+      const startYear = Math.trunc(readNumber(record.startYear, 0));
+      const startMonthIndex = mod(
+        Math.trunc(readNumber(record.startMonthIndex, 0)),
+        months.length
+      );
+      const startDay = clamp(
+        Math.trunc(readNumber(record.startDay, 1)),
+        1,
+        months[startMonthIndex]?.days ?? 1
+      );
+      const rawEndYear = readOptionalInteger(record.endYear);
+      const rawEndMonthIndex = readOptionalInteger(record.endMonthIndex);
+      const rawEndDay = readOptionalInteger(record.endDay);
+      const hasEnd =
+        rawEndYear !== undefined ||
+        rawEndMonthIndex !== undefined ||
+        rawEndDay !== undefined;
+      const endMonthIndex = hasEnd
+        ? clamp(
+            rawEndMonthIndex ?? months.length - 1,
+            0,
+            Math.max(0, months.length - 1)
+          )
+        : 0;
+      const endDay = hasEnd
+        ? clamp(
+            rawEndDay ?? (months[endMonthIndex]?.days ?? 1),
+            1,
+            months[endMonthIndex]?.days ?? 1
+          )
+        : 1;
+
+      return {
+        id: readString(record.id, slugify(name || `epoch-${index + 1}`)),
+        name,
+        shortName,
+		description: readOptionalString(record.description),
+        startYear,
+        startMonthIndex,
+        startDay,
+        ...(hasEnd
+          ? {
+              endYear: rawEndYear ?? startYear,
+              endMonthIndex,
+              endDay
+            }
+          : {})
+      };
+    })
+    .sort(compareEpochStarts);
+}
+
 function readSeasons(
   raw: unknown,
   months: FantasyMonth[],
@@ -862,6 +931,10 @@ function readTimelineStyle(raw: unknown): CalendarTimelineStyle | undefined {
         : record.align === "left"
           ? "left"
           : undefined,
+    horizontalLaneLayout:
+      typeof record.horizontalLaneLayout === "boolean"
+        ? record.horizontalLaneLayout
+        : undefined,
     showMoons: record.showMoons === true ? true : undefined,
     hoverPreviewImageOnly:
       typeof record.hoverPreviewImageOnly === "boolean"
@@ -951,6 +1024,7 @@ function readTimelineFilterPaneSettings(
     typeof record.showYears === "boolean" ||
     typeof record.showMonths === "boolean" ||
     typeof record.showEras === "boolean" ||
+	typeof record.showEpochs === "boolean" ||
     record.yearSelectorMode === "buttons" ||
     record.yearSelectorMode === "dropdown" ||
     record.monthSelectorMode === "buttons" ||
@@ -968,6 +1042,7 @@ function readTimelineFilterPaneSettings(
       record.showYears !== false &&
       record.showMonths !== false,
     showEras: record.showEras !== false,
+	showEpochs: record.showEpochs !== false,
     yearSelectorMode:
       record.yearSelectorMode === "dropdown"
         ? "dropdown"
@@ -1131,6 +1206,7 @@ function hasTimelineStyleValues(value: CalendarTimelineStyle): boolean {
   return (
     typeof value.name === "string" ||
     typeof value.align === "string" ||
+	typeof value.horizontalLaneLayout === "boolean" ||
     value.showMoons === true ||
 	typeof value.hoverPreviewImageOnly === "boolean" ||
     typeof value.moonSize === "number" ||
@@ -1300,6 +1376,7 @@ export function cloneCalendarDefinition(
       skipYearsDivisibleBy: [...rule.skipYearsDivisibleBy]
     })),
     eras: definition.eras.map((era) => ({ ...era })),
+	epochs: definition.epochs.map((epoch) => ({ ...epoch })),
     moons: definition.moons.map((moon) => ({
       ...moon,
       phaseImages: moon.phaseImages.map((entry) => ({ ...entry })),
@@ -1877,6 +1954,45 @@ export function getEraForYear(
   year: number
 ): FantasyEra | null {
   return getEraForDate(definition, { year, monthIndex: 0, day: 1 });
+}
+
+export function getEpochForDate(
+  definition: FantasyCalendarDefinition,
+  date: FantasyDate
+): FantasyEpoch | null {
+  for (let index = definition.epochs.length - 1; index >= 0; index -= 1) {
+    const epoch = definition.epochs[index];
+
+    if (!epoch) {
+      continue;
+    }
+
+    const startsBeforeOrOn =
+      compareDateParts(date, {
+        year: epoch.startYear,
+        monthIndex: epoch.startMonthIndex,
+        day: epoch.startDay
+      }) >= 0;
+
+    if (!startsBeforeOrOn) {
+      continue;
+    }
+
+    if (typeof epoch.endYear !== "number") {
+      return epoch;
+    }
+
+    if (
+      compareDateParts(
+        date,
+        buildEpochEndDate(epoch, definition.months)
+      ) <= 0
+    ) {
+      return epoch;
+    }
+  }
+
+  return null;
 }
 
 export function getEraShortLabel(
@@ -3064,6 +3180,27 @@ function buildEraEndDate(
   };
 }
 
+function buildEpochEndDate(
+  epoch: FantasyEpoch,
+  months: FantasyMonth[]
+): Pick<FantasyDate, "year" | "monthIndex" | "day"> {
+  const monthIndex = clamp(
+    epoch.endMonthIndex ?? Math.max(0, months.length - 1),
+    0,
+    Math.max(0, months.length - 1)
+  );
+
+  return {
+    year: epoch.endYear ?? epoch.startYear,
+    monthIndex,
+    day: clamp(
+      epoch.endDay ?? (months[monthIndex]?.days ?? 1),
+      1,
+      months[monthIndex]?.days ?? 1
+    )
+  };
+}
+
 function compareDateParts(
   left: Pick<FantasyDate, "year" | "monthIndex" | "day">,
   right: Pick<FantasyDate, "year" | "monthIndex" | "day">
@@ -3078,6 +3215,21 @@ function compareDateParts(
 }
 
 function compareEraStarts(left: FantasyEra, right: FantasyEra): number {
+  return compareDateParts(
+    {
+      year: left.startYear,
+      monthIndex: left.startMonthIndex,
+      day: left.startDay
+    },
+    {
+      year: right.startYear,
+      monthIndex: right.startMonthIndex,
+      day: right.startDay
+    }
+  );
+}
+
+function compareEpochStarts(left: FantasyEpoch, right: FantasyEpoch): number {
   return compareDateParts(
     {
       year: left.startYear,

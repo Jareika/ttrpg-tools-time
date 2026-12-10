@@ -5,12 +5,14 @@ import {
   formatYearLabel,
   getEraForDate,
   getEraShortLabel,
+  getEpochForDate,
   getMonth
 } from "./calendar";
 import {
   buildTimelineGridLayout,
   buildVerticalTimelineGridLayout
 } from "./timeline-grid";
+import { buildTimelineLaneLayout } from "./timeline-lanes";
 import { syncTimelineSummaryLineClamp } from "./timeline-summary";
 import { resolveMoonsForDate } from "./moons";
 import type {
@@ -49,6 +51,7 @@ type TimelineRenderItem = {
   end?: FantasyDate;
   tagRefs: string[];
   eraRef?: string;
+  epochRef?: string;
   accentColor?: string;
 };
 
@@ -69,9 +72,18 @@ type TimelineEraInfo = {
   color: string;
 };
 
+type TimelineEpochInfo = {
+  epochRef: string;
+  calendarId: string;
+  calendarName: string;
+  label: string;
+  color: string;
+};
+
 type ResolvedTimelineStyle = {
   name: string;
   align: TimelineAlign;
+  horizontalLaneLayout: boolean;
   showMoons: boolean;
   hoverPreviewImageOnly: boolean;
   moonSize: number;
@@ -184,7 +196,11 @@ export class TimeTimelineView extends ItemView {
 	const filters = this.plugin.getTimelineTagFilterSnapshot();
     const tagFilteredItems = applyTimelineTagFilter(orderedItems, filters);
     const eraFilteredItems = applyTimelineEraFilter(tagFilteredItems, filters);
-    const visibleItems = applyTimelineDateFilter(eraFilteredItems, filters);
+    const epochFilteredItems = applyTimelineEpochFilter(
+      eraFilteredItems,
+      filters
+    );
+    const visibleItems = applyTimelineDateFilter(epochFilteredItems, filters);
 	const timelineStyle = resolveTimelineStyle(calendar);
 
     const panel = root.createDiv({ cls: "time-timeline__panel" });
@@ -412,6 +428,11 @@ export class TimeTimelineView extends ItemView {
     items: TimelineRenderItem[],
     timelineStyle: ResolvedTimelineStyle
   ): void {
+    if (timelineStyle.horizontalLaneLayout) {
+      this.renderHorizontalLaneTimeline(root, items, timelineStyle);
+      return;
+    }
+
     const scroller = root.createDiv({ cls: "tl-h-scroller" });
     const wrapper = scroller.createDiv({ cls: "tl-h-content tl-horizontal tl-h-mixed" });
 
@@ -434,6 +455,68 @@ export class TimeTimelineView extends ItemView {
         { el: rendered[index + 1].el, left: rendered[index + 1].left }
       );
     }
+  }
+  
+  private renderHorizontalLaneTimeline(
+    root: HTMLElement,
+    items: TimelineRenderItem[],
+    timelineStyle: ResolvedTimelineStyle
+  ): void {
+    const layout = buildTimelineLaneLayout(
+      items.map((item) => ({
+        value: item,
+        start: item.start,
+        end: item.end
+      }))
+    );
+
+    const scroller = root.createDiv({
+      cls: "tl-h-lanes-scroller"
+    });
+    const lanes = scroller.createDiv({
+      cls: "tl-h-lanes"
+    });
+
+    const laneColumnWidth = Math.max(
+      320,
+      timelineStyle.cardWidth + 180
+    );
+
+    lanes.setCssProps({
+      "--tl-h-lane-cols": String(Math.max(1, layout.columnCount)),
+      "--tl-h-lane-rows": String(Math.max(1, layout.laneCount)),
+      "--tl-h-lane-col-w": `${laneColumnWidth}px`
+    });
+
+    layout.placements.forEach((placement) => {
+      const itemStyle = resolveTimelineItemStyle(
+        placement.value,
+        timelineStyle
+      );
+      const row = this.renderCardRow(
+        lanes,
+        placement.value,
+        itemStyle,
+        true,
+        true
+      );
+
+      row.style.setProperty(
+        "grid-column-start",
+        String(placement.column + 1),
+        "important"
+      );
+      row.style.setProperty(
+        "grid-column-end",
+        `span ${placement.columnSpan}`,
+        "important"
+      );
+      row.style.setProperty(
+        "grid-row-start",
+        String(placement.lane + 1),
+        "important"
+      );
+    });
   }
   
   private renderGridTimeline(
@@ -769,12 +852,16 @@ export class TimeTimelineView extends ItemView {
     parent: HTMLElement,
     item: TimelineRenderItem,
 	timelineStyle: ResolvedTimelineStyle,
-    horizontal: boolean
+    horizontal: boolean,
+    laneLayout = false
   ): HTMLElement {
     const itemStyle = resolveTimelineItemStyle(item, timelineStyle);
 	const rowClasses = ["tl-row"];
-    if (horizontal) {
+    if (horizontal && !laneLayout) {
       rowClasses.push("tl-h-item");
+    }
+    if (laneLayout) {
+      rowClasses.push("tl-h-lane-item");
     }
     if (itemStyle.align === "right") {
       rowClasses.push("tl-align-right");
@@ -1281,7 +1368,11 @@ export class TimeTimelineFilterView extends ItemView {
       filterSnapshot
     );
     const dateAvailability = buildTimelineDateAvailability(eventsMatchingTags);
-	const eraInfos = buildTimelineEraInfos(selectedCalendars, eventsMatchingTags);
+    const eraInfos = buildTimelineEraInfos(selectedCalendars, eventsMatchingTags);
+    const epochInfos = buildTimelineEpochInfos(
+      selectedCalendars,
+      eventsMatchingTags
+    );
     const filterSettings = resolveTimelineFilterPaneSettings(calendar);
 
     const panel = root.createDiv({ cls: "time-tag-filter__panel" });
@@ -1331,18 +1422,29 @@ export class TimeTimelineFilterView extends ItemView {
       });
     }
 
-    if (
-      filterSnapshot.include.length > 0 ||
-      filterSnapshot.exclude.length > 0 ||
-	  filterSnapshot.eraRefs !== undefined ||
-      filterSnapshot.year !== undefined ||
-      filterSnapshot.monthIndices !== undefined
-    ) {
-      const toolbar = content.createDiv({ cls: "time-tag-filter__toolbar" });
-      createActionButton(toolbar, "Clear filters", () => {
-        this.plugin.clearTimelineFilters();
-      });
-    }
+    const toolbar = content.createDiv({ cls: "time-tag-filter__toolbar" });
+
+    createActionButton(
+      toolbar,
+      "Any tag",
+      () => {
+        this.plugin.setTimelineTagMatchMode("any");
+      },
+      filterSnapshot.tagMatch === "any"
+    );
+
+    createActionButton(
+      toolbar,
+      "All tags",
+      () => {
+        this.plugin.setTimelineTagMatchMode("all");
+      },
+      filterSnapshot.tagMatch === "all"
+    );
+
+    createActionButton(toolbar, "Clear filters", () => {
+      this.plugin.clearTimelineFilters();
+    });
 
     const renderDates = () => {
       if (!filterSettings.showYears) {
@@ -1372,6 +1474,18 @@ export class TimeTimelineFilterView extends ItemView {
         filterSnapshot.eraRefs ?? []
       );
     };
+	
+    const renderEpochs = () => {
+      if (!filterSettings.showEpochs) {
+        return;
+      }
+
+      this.renderEpochFilters(
+        content,
+        epochInfos,
+        filterSnapshot.epochRefs ?? []
+      );
+    };
 
     const renderTags = () => {
       this.renderTagFilters(content, tagInfos, filterSnapshot);
@@ -1381,10 +1495,12 @@ export class TimeTimelineFilterView extends ItemView {
       renderTags();
       renderDates();
 	  renderEras();
+	  renderEpochs();
     } else {
       renderDates();
 	  renderEras();
       renderTags();
+	  renderEpochs();
     }
 
     this.restoreContentScroll(content, token);
@@ -1533,6 +1649,50 @@ export class TimeTimelineFilterView extends ItemView {
 
       button.addEventListener("click", () => {
         this.plugin.toggleTimelineEra(era.eraRef);
+      });
+    });
+  }
+  
+  private renderEpochFilters(
+    parent: HTMLElement,
+    epochInfos: TimelineEpochInfo[],
+    selectedEpochRefs: string[]
+  ): void {
+    if (epochInfos.length === 0) {
+      return;
+    }
+
+    const selected = new Set(selectedEpochRefs);
+    const group = parent.createDiv({
+      cls: "time-tag-filter__group"
+    });
+    group.dataset.timeFilterAnchor = "epochs";
+
+    group.createEl("h3", {
+      cls: "time-tag-filter__group-title",
+      text: "Epochs"
+    });
+
+    const chips = group.createDiv({
+      cls: "time-tag-filter__chips"
+    });
+
+    epochInfos.forEach((epoch) => {
+      const button = chips.createEl("button", {
+        cls: "time-tag-filter__button time-timeline-epoch-filter__button",
+        text: epoch.label
+      });
+      button.type = "button";
+
+      applyTagButtonState(
+        button,
+        epoch.color,
+        selected.has(epoch.epochRef),
+        false
+      );
+
+      button.addEventListener("click", () => {
+        this.plugin.toggleTimelineEpoch(epoch.epochRef);
       });
     });
   }
@@ -1825,6 +1985,7 @@ function buildTimelineRenderItem(
   const accentTag = event.tagRefs.find((tagRef) => tagInfoByRef.has(tagRef));
   const accentColor = event.color ?? (accentTag ? tagInfoByRef.get(accentTag)?.color : undefined);
   const era = getEraForDate(calendar.definition, event.date);
+  const epoch = getEpochForDate(calendar.definition, event.date);
 
   return {
     event,
@@ -1837,6 +1998,7 @@ function buildTimelineRenderItem(
     end: event.endDate ? { ...event.endDate } : undefined,
     tagRefs: [...event.tagRefs],
 	eraRef: era ? buildTimelineEraRef(calendar.id, era.id) : undefined,
+	epochRef: epoch ? buildTimelineEpochRef(calendar.id, epoch.id) : undefined,
     accentColor
   };
 }
@@ -1891,7 +2053,11 @@ function groupTagsByPack(tagInfos: TimelineTagInfo[]): Array<{ packId: string; p
 
 function applyTimelineTagFilter(
   items: TimelineRenderItem[],
-  filters: { include: string[]; exclude: string[] }
+  filters: {
+    include: string[];
+    exclude: string[];
+    tagMatch: "any" | "all";
+  }
 ): TimelineRenderItem[] {
   const included = new Set(filters.include);
   const excluded = new Set(filters.exclude);
@@ -1905,7 +2071,9 @@ function applyTimelineTagFilter(
       return true;
     }
 
-    return item.tagRefs.some((tagRef) => included.has(tagRef));
+    return filters.tagMatch === "all"
+      ? [...included].every((tagRef) => item.tagRefs.includes(tagRef))
+      : item.tagRefs.some((tagRef) => included.has(tagRef));
   });
 }
 
@@ -1947,11 +2115,27 @@ function applyTimelineEraFilter(
   );
 }
 
+function applyTimelineEpochFilter(
+  items: TimelineRenderItem[],
+  filters: { epochRefs?: string[] }
+): TimelineRenderItem[] {
+  const selected = new Set(filters.epochRefs ?? []);
+
+  if (selected.size === 0) {
+    return items;
+  }
+
+  return items.filter(
+    (item) => item.epochRef !== undefined && selected.has(item.epochRef)
+  );
+}
+
 function applyEventTagFilter(
   events: CalendarEventDefinition[],
   filters: {
     include: string[];
     exclude: string[];
+	tagMatch: "any" | "all";
   }
 ): CalendarEventDefinition[] {
   const included = new Set(filters.include);
@@ -1962,10 +2146,13 @@ function applyEventTagFilter(
       return false;
     }
 
-    return (
-      included.size === 0 ||
-      event.tagRefs.some((tagRef) => included.has(tagRef))
-    );
+    if (included.size === 0) {
+      return true;
+    }
+
+    return filters.tagMatch === "all"
+      ? [...included].every((tagRef) => event.tagRefs.includes(tagRef))
+      : event.tagRefs.some((tagRef) => included.has(tagRef));
   });
 }
 
@@ -2060,6 +2247,55 @@ function buildTimelineEraInfos(
   });
 }
 
+function buildTimelineEpochInfos(
+  calendars: CalendarFile[],
+  events: CalendarEventDefinition[]
+): TimelineEpochInfo[] {
+  const calendarById = new Map(
+    calendars.map((calendar) => [calendar.id, calendar] as const)
+  );
+  const byRef = new Map<string, TimelineEpochInfo>();
+
+  events.forEach((event) => {
+    const eventCalendar = calendarById.get(event.calendarId);
+    if (!eventCalendar) {
+      return;
+    }
+
+    const epoch = getEpochForDate(eventCalendar.definition, event.date);
+    if (!epoch) {
+      return;
+    }
+
+    const epochRef = buildTimelineEpochRef(eventCalendar.id, epoch.id);
+    if (byRef.has(epochRef)) {
+      return;
+    }
+
+    const epochLabel =
+      epoch.shortName === epoch.name
+        ? epoch.name
+        : `${epoch.shortName} — ${epoch.name}`;
+
+    byRef.set(epochRef, {
+      epochRef,
+      calendarId: eventCalendar.id,
+      calendarName: eventCalendar.name,
+      label:
+        calendars.length > 1
+          ? `${epochLabel} (${eventCalendar.name})`
+          : epochLabel,
+      color: "#3f8f8a"
+    });
+  });
+
+  return [...byRef.values()].sort((left, right) =>
+    left.label.localeCompare(right.label, undefined, {
+      sensitivity: "base"
+    })
+  );
+}
+
 function buildTimelineMetaText(
   calendar: CalendarFile,
   selectedCalendars: CalendarFile[],
@@ -2069,6 +2305,7 @@ function buildTimelineMetaText(
     include: string[];
     exclude: string[];
 	eraRefs?: string[];
+	epochRefs?: string[];
     year?: number;
     monthIndices?: number[];
   }
@@ -2090,6 +2327,10 @@ function buildTimelineMetaText(
   
   if (filters.eraRefs && filters.eraRefs.length > 0) {
     parts.push(`eras: ${filters.eraRefs.length}`);
+  }
+  
+  if (filters.epochRefs && filters.epochRefs.length > 0) {
+    parts.push(`epochs: ${filters.epochRefs.length}`);
   }
   
   if (filters.year !== undefined) {
@@ -2263,6 +2504,7 @@ function resolveTimelineStyle(calendar: CalendarFile): ResolvedTimelineStyle {
   return {
     name: source?.name?.trim() || "Timeline",
     align: source?.align === "right" ? "right" : "left",
+	horizontalLaneLayout: source?.horizontalLaneLayout === true,
     showMoons: source?.showMoons === true,
 	hoverPreviewImageOnly: source?.hoverPreviewImageOnly === true,
     moonSize: resolvePositiveInteger(source?.moonSize, TL_MOON_SIZE),
@@ -2465,6 +2707,7 @@ function resolveTimelineFilterPaneSettings(
   showYears: boolean;
   showMonths: boolean;
   showEras: boolean;
+  showEpochs: boolean;
   yearSelectorMode: TimelineFilterDateSelectorMode;
   monthSelectorMode: TimelineFilterDateSelectorMode;
   contentOrder: "dates-first" | "tags-first";
@@ -2475,6 +2718,7 @@ function resolveTimelineFilterPaneSettings(
       calendar.timelineFilter?.showYears !== false &&
       calendar.timelineFilter?.showMonths !== false,
     showEras: calendar.timelineFilter?.showEras !== false,
+	showEpochs: calendar.timelineFilter?.showEpochs !== false,
     yearSelectorMode:
       calendar.timelineFilter?.yearSelectorMode === "dropdown"
         ? "dropdown"
@@ -2492,6 +2736,10 @@ function resolveTimelineFilterPaneSettings(
 
 function buildTimelineEraRef(calendarId: string, eraId: string): string {
   return `${calendarId}:${eraId}`;
+}
+
+function buildTimelineEpochRef(calendarId: string, epochId: string): string {
+  return `${calendarId}:${epochId}`;
 }
 
 const TIMELINE_CALENDAR_COLORS = ["#d46b65", "#3f8f8a", "#7d6cc4", "#d28a3f"];

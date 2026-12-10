@@ -8,6 +8,7 @@ import {
   buildTimelineGridLayout,
   buildVerticalTimelineGridLayout
 } from "./timeline-grid";
+import { buildTimelineLaneLayout } from "./timeline-lanes";
 import { syncTimelineSummaryLineClamp } from "./timeline-summary";
 import type TtrpgToolsTimePlugin from "./main";
 import type {
@@ -28,6 +29,7 @@ interface TimeTimelineBlockOptions {
   title?: string;
   includeTags: string[];
   excludeTags: string[];
+  tagMatch: "any" | "all";
   jumpToToday: boolean;
   mode: TimeTimelineHorizontalMode;
   align?: TimelineAlign;
@@ -42,6 +44,7 @@ interface TimeTimelineBlockOptions {
 
 interface TimeTimelineStylePayload {
   align: TimelineAlign;
+  horizontalLaneLayout: boolean;
   maxSummaryLines: number;
   cardWidth: number;
   hoverPreviewImageOnly: boolean;
@@ -110,6 +113,7 @@ export function parseTimelineBlockOptions(
     title: readOptionalString(parsed.title),
     includeTags: parseStringList(parsed.includeTags),
     excludeTags: parseStringList(parsed.excludeTags),
+	tagMatch: parsed.tagMatch === "all" ? "all" : "any",
     jumpToToday: isNormalizedStringValue(parsed.jumpTo, "today"),
     mode: parsed.mode === "stacked" || parsed.mode === "grid" || parsed.mode === "vertical-grid"
       ? parsed.mode
@@ -179,7 +183,12 @@ async function buildTimelinePublishPayload(
     const events = await plugin.loadTimelineEvents(calendar.id);
 
     for (const event of events) {
-      if (!matchesTagFilter(event, includeSet, excludeSet)) {
+      if (!matchesTagFilter(
+        event,
+        includeSet,
+        excludeSet,
+        options.tagMatch
+      )) {
         continue;
       }
 
@@ -327,6 +336,11 @@ function renderHorizontalTimeline(
     renderGridTimeline(scroller, plugin, payload, sourcePath);
     return;
   }
+  
+  if (payload.style.horizontalLaneLayout) {
+    renderHorizontalLaneTimeline(scroller, plugin, payload, sourcePath);
+    return;
+  }
 
   if (payload.mode === "mixed") {
     const wrapper = scroller.createDiv({ cls: "tl-h-content tl-horizontal tl-h-mixed" });
@@ -404,6 +418,66 @@ function renderHorizontalTimeline(
       );
     }
   }
+}
+
+function renderHorizontalLaneTimeline(
+  scroller: HTMLElement,
+  plugin: TtrpgToolsTimePlugin,
+  payload: TimeTimelinePublishPayload,
+  sourcePath: string
+): void {
+  const layout = buildTimelineLaneLayout(
+    payload.entries.map((entry) => ({
+      value: entry,
+      start: fromYmd(entry.start),
+      end: entry.end ? fromYmd(entry.end) : undefined
+    }))
+  );
+
+  const lanes = scroller.createDiv({
+    cls: "tl-h-lanes"
+  });
+  const laneColumnWidth = Math.max(
+    320,
+    payload.style.cardWidth + 180
+  );
+
+  lanes.setCssProps({
+    "--tl-h-lane-cols": String(Math.max(1, layout.columnCount)),
+    "--tl-h-lane-rows": String(Math.max(1, layout.laneCount)),
+    "--tl-h-lane-col-w": `${laneColumnWidth}px`
+  });
+
+  layout.placements.forEach((placement) => {
+    const row = renderCardRow(
+      lanes,
+      plugin,
+      payload.style,
+      placement.value,
+      sourcePath,
+      ["tl-h-lane-item"]
+    );
+
+    row.setCssProps({
+      "--tl-side-gap-left": "0px",
+      "--tl-side-gap-right": "0px"
+    });
+    row.style.setProperty(
+      "grid-column-start",
+      String(placement.column + 1),
+      "important"
+    );
+    row.style.setProperty(
+      "grid-column-end",
+      `span ${placement.columnSpan}`,
+      "important"
+    );
+    row.style.setProperty(
+      "grid-row-start",
+      String(placement.lane + 1),
+      "important"
+    );
+  });
 }
 
 function renderGridTimeline(
@@ -954,7 +1028,8 @@ function mapTagPack(target: Map<string, TimelineTagInfo>, pack: TagPackFile): vo
 function matchesTagFilter(
   event: CalendarEventDefinition,
   includeSet: Set<string>,
-  excludeSet: Set<string>
+  excludeSet: Set<string>,
+  tagMatch: "any" | "all"
 ): boolean {
   const eventTagRefs = event.tagRefs.map((tagRef) => normalizeTagFilterValue(tagRef));
 
@@ -969,7 +1044,9 @@ function matchesTagFilter(
     return true;
   }
 
-  return [...includeSet].some((filterValue) => matchesFilter(filterValue));
+  return tagMatch === "all"
+    ? [...includeSet].every((filterValue) => matchesFilter(filterValue))
+    : [...includeSet].some((filterValue) => matchesFilter(filterValue));
 }
 
 function tagFilterMatches(tagRef: string, filterValue: string): boolean {
@@ -1036,6 +1113,7 @@ function resolveStyle(
 
   return {
     align,
+	horizontalLaneLayout: style?.horizontalLaneLayout === true,
 	hoverPreviewImageOnly: style?.hoverPreviewImageOnly === true,
     maxSummaryLines: resolvePositiveInt(options.maxSummaryLines, style?.maxSummaryLines, DEFAULT_SUMMARY_LINES),
     cardWidth,

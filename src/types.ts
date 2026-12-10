@@ -32,6 +32,7 @@ export type TimelineGridRowCount = 2 | 3 | 4;
 export type TimelineGridColumnCount = 2 | 3 | 4;
 export type TimelineFilterDateSelectorMode = "buttons" | "dropdown";
 export type TimelineFilterContentOrder = "dates-first" | "tags-first";
+export type TimelineTagMatchMode = "any" | "all";
 export type NegativeYearDisplayMode = "signed" | "absolute";
 export type LargeYearFormat = "plain" | "abbreviated";
 export type EraYearDisplayMode = "absolute" | "relative";
@@ -129,6 +130,7 @@ export interface TimelineStyleColors {
 export interface CalendarTimelineStyle {
   name?: string;
   align?: TimelineAlign;
+  horizontalLaneLayout?: boolean;
   showMoons?: boolean;
   hoverPreviewImageOnly?: boolean;
   moonSize?: number;
@@ -149,6 +151,7 @@ export interface TimelineFilterPaneSettings {
   showYears: boolean;
   showMonths: boolean;
   showEras: boolean;
+  showEpochs: boolean;
   yearSelectorMode: TimelineFilterDateSelectorMode;
   monthSelectorMode: TimelineFilterDateSelectorMode;
   contentOrder: TimelineFilterContentOrder;
@@ -249,6 +252,20 @@ export interface FantasyEra {
   endMonthIndex?: number;
   endDay?: number;
   startDay: number;
+ 
+}
+
+export interface FantasyEpoch {
+  id: string;
+  name: string;
+  shortName: string;
+  description?: string;
+  startYear: number;
+  startMonthIndex: number;
+  startDay: number;
+  endYear?: number;
+  endMonthIndex?: number;
+  endDay?: number;
 }
 
 export interface FantasyMonthDay {
@@ -277,6 +294,7 @@ export interface FantasyCalendarDefinition {
   weatherProfile: FantasyWeatherProfileMapping;
   moons: FantasyMoon[];
   eras: FantasyEra[];
+  epochs: FantasyEpoch[];
   yearNames: FantasyNamedYear[];
   namedWeeks: FantasyNamedWeek[];
   startWeekdayIndex: number;

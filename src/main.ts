@@ -11,6 +11,7 @@ import {
 import {
   clampDate,
   getEraForDate,
+  getEpochForDate,
   normalizeFantasyClockState,
   normalizeCalendarFile,
   normalizeSettings,
@@ -59,6 +60,7 @@ import {
   TagPackManagerModal
 } from "./modals";
 import { FrontmatterManagerModal } from "./frontmatter-modals";
+import { QuickDateJumpModal } from "./quick-date-jump-modal";
 import { TimeSettingTab } from "./settings";
 import { TimeDataStore } from "./storage";
 import {
@@ -78,6 +80,7 @@ import type {
   FantasyClockState,
   FantasyDate,
   TagPackFile,
+  TimelineTagMatchMode,
   TimeAdvanceButtonConfig,
   TtrpgToolsTimeSettings,
   WeatherDayEntry,
@@ -132,8 +135,10 @@ export default class TtrpgToolsTimePlugin extends Plugin {
   private timelineLayoutMode: "vertical" | "horizontal" | "grid-horizontal" | "grid-vertical" = "vertical";
   private readonly timelineIncludedTagRefs = new Set<string>();
   private readonly timelineExcludedTagRefs = new Set<string>();
+  private timelineTagMatchMode: TimelineTagMatchMode = "any";
   private readonly timelineAdditionalCalendarIds = new Set<string>();
   private readonly timelineIncludedEraRefs = new Set<string>();
+  private readonly timelineIncludedEpochRefs = new Set<string>();
   private timelineSelectedYear: number | null = null;
   private readonly timelineSelectedMonthIndices = new Set<number>();
   private pendingActiveCalendarStateSaveTimer: number | null = null;
@@ -475,6 +480,15 @@ export default class TtrpgToolsTimePlugin extends Plugin {
   openCommunityLibraryModal(): void {
     new CommunityLibraryModal(this).open();
   }
+  
+  openQuickDateJumpModal(): void {
+    if (!this.activeCalendar) {
+      new Notice("No active calendar loaded.");
+      return;
+    }
+
+    new QuickDateJumpModal(this).open();
+  }
 
   async installCommunityLibraryEntry(
     entry: CommunityLibraryEntry
@@ -682,8 +696,13 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     }
 
     const era = getEraForDate(calendar.definition, calendar.state.cursorDate);
-    if (!era?.description?.trim()) {
-      new Notice("The active era has no description.");
+    const epoch = getEpochForDate(
+      calendar.definition,
+      calendar.state.cursorDate
+    );
+
+    if (!era?.description?.trim() && !epoch?.description?.trim()) {
+      new Notice("The active era and epoch have no descriptions.");
       return;
     }
 
@@ -1396,7 +1415,9 @@ export default class TtrpgToolsTimePlugin extends Plugin {
   getTimelineTagFilterSnapshot(): {
     include: string[];
     exclude: string[];
+	tagMatch: TimelineTagMatchMode;
 	eraRefs?: string[];
+	epochRefs?: string[];
     year?: number;
     monthIndices?: number[];
   } {
@@ -1405,12 +1426,17 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     const eraRefs = [...this.timelineIncludedEraRefs].sort((left, right) =>
       left.localeCompare(right, undefined, { sensitivity: "base" })
     );
+    const epochRefs = [...this.timelineIncludedEpochRefs].sort((left, right) =>
+      left.localeCompare(right, undefined, { sensitivity: "base" })
+    );
 
     return {
       include: [...this.timelineIncludedTagRefs],
       exclude: [...this.timelineExcludedTagRefs],
+	  tagMatch: this.timelineTagMatchMode,
 	  eraRefs: eraRefs.length > 0 ? eraRefs : undefined,
-      year: this.timelineSelectedYear ?? undefined,
+      epochRefs: epochRefs.length > 0 ? epochRefs : undefined,
+	  year: this.timelineSelectedYear ?? undefined,
       monthIndices: monthIndices.length > 0 ? monthIndices : undefined
     };
   }
@@ -1425,6 +1451,10 @@ export default class TtrpgToolsTimePlugin extends Plugin {
   
   isTimelineEraIncluded(eraRef: string): boolean {
     return this.timelineIncludedEraRefs.has(eraRef);
+  }
+  
+  isTimelineEpochIncluded(epochRef: string): boolean {
+    return this.timelineIncludedEpochRefs.has(epochRef);
   }
   
   setTimelineDateFilter(
@@ -1545,6 +1575,17 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     this.refreshOpenViews();
   }
   
+  setTimelineTagMatchMode(mode: TimelineTagMatchMode): void {
+    const nextMode = mode === "all" ? "all" : "any";
+
+    if (this.timelineTagMatchMode === nextMode) {
+      return;
+    }
+
+    this.timelineTagMatchMode = nextMode;
+    this.refreshOpenViews();
+  }
+  
   toggleTimelineEra(eraRef: string): void {
     if (this.timelineIncludedEraRefs.has(eraRef)) {
       this.timelineIncludedEraRefs.delete(eraRef);
@@ -1554,10 +1595,21 @@ export default class TtrpgToolsTimePlugin extends Plugin {
 
     this.refreshOpenViews();
   }
+  
+  toggleTimelineEpoch(epochRef: string): void {
+    if (this.timelineIncludedEpochRefs.has(epochRef)) {
+      this.timelineIncludedEpochRefs.delete(epochRef);
+    } else {
+      this.timelineIncludedEpochRefs.add(epochRef);
+    }
+
+    this.refreshOpenViews();
+  }
 
   clearTimelineTagFilters(refresh = true): void {
     this.timelineIncludedTagRefs.clear();
     this.timelineExcludedTagRefs.clear();
+	this.timelineTagMatchMode = "any";
 
     if (refresh) {
       this.refreshOpenViews();
@@ -1566,6 +1618,7 @@ export default class TtrpgToolsTimePlugin extends Plugin {
   
   clearTimelineEraFilters(refresh = true): void {
     this.timelineIncludedEraRefs.clear();
+	this.timelineIncludedEpochRefs.clear();
 
     if (refresh) {
       this.refreshOpenViews();

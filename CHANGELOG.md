@@ -1,5 +1,31 @@
 Changelog
 
+# Unreleased
+- Added configurable Timeline tag matching for included tags.
+- Timeline filters can now match **any selected tag** (OR, default) or **all selected tags** (AND).
+- Tag exclusions still take priority in both matching modes.
+- Added `tagMatch: all` support for embedded timeline code blocks.
+- Added a tag-matching selector to the Timeline Insert dialog and Timeline Filter pane.
+- Timeline Filter pane now always displays the **Any tag**, **All tags**, and **Clear filters** controls instead of showing them only after a filter was selected.
+- Added independent calendar **Epochs** with start/end dates and optional descriptions.
+- Epochs can continue across Era boundaries and are not constrained by Era ranges.
+- Added Epoch management to the Calendar Editor.
+- Added Epoch filtering to the standalone Timeline Filter pane.
+- Added a calendar-specific option to show or hide Epoch filters.
+- The active Epoch is now shown below the year in the Calendar Rail when one applies to the selected date.
+- Era and Epoch descriptions now share the existing description toggle and are rendered as separate collapsible sections.
+- Added short labels for Epochs, matching the existing Era short-label workflow.
+- Added Epoch column headings in the Epoch editor for clearer field identification.
+- Calendar Rail now uses the active Epoch short label instead of the full Epoch name.
+- Active Epochs are now shown below the month title in week/month views and below the year title in year view.
+- Added an optional automatic **horizontal Timeline lane layout**.
+- Horizontal Timeline cards can now move into additional lanes when event date ranges overlap.
+- Later-starting overlapping events are placed in lower lanes.
+- Lower-lane cards visually extend across the duration of overlapping cards in higher lanes, making shared time ranges easier to recognize.
+- The lane layout keeps chronological gaps visible and supports three or more lanes when required.
+- The lane behavior is configured per calendar in **Timeline style** and does not modify stored event dates.
+- Added a **Jump to date** modal for quickly selecting a calendar year, month, and day from the Controls pane and public Controls API.
+
 # 1.0.0
 - Documented that year `0` and negative years are supported across calendar navigation, events, Frontmatter imports, weather, moons, and recurrence calculations.
 - Added a Style Settings slider for light-theme Timeline box brightness.

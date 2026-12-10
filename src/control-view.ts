@@ -3,6 +3,7 @@ import {
   clampDate,
   formatDateWithPattern,
   getEraForDate,
+  getEpochForDate,
   getMonthsForYear
 } from "./calendar";
 import { EventExplorerModal } from "./event-explorer-modal";
@@ -142,6 +143,16 @@ export class TimeControlView extends ItemView {
         void this.plugin.jumpToToday();
       }
     });
+	
+    this.createActionButton(quickActions, {
+      icon: "calendar-search",
+      label: "Jump to date",
+      iconOnly: true,
+      disabled: !calendar,
+      onClick: () => {
+        this.plugin.openQuickDateJumpModal();
+      }
+    });
 
     this.createActionButton(quickActions, {
       icon: "milestone",
@@ -270,19 +281,29 @@ export class TimeControlView extends ItemView {
       }
     });
 	
-    const activeEraDescription = calendar
-      ? getEraForDate(calendar.definition, calendar.state.cursorDate)?.description?.trim()
-      : "";
+    const hasActiveDateDescription = Boolean(
+      calendar &&
+        (
+          getEraForDate(
+            calendar.definition,
+            calendar.state.cursorDate
+          )?.description?.trim() ||
+          getEpochForDate(
+            calendar.definition,
+            calendar.state.cursorDate
+          )?.description?.trim()
+        )
+    );
 
     this.createActionButton(quickActions, {
       icon: "scroll-text",
-      label: "Toggle era description",
+      label: "Toggle era & epoch descriptions",
       iconOnly: true,
       active: calendar?.state.showEraDescription === true,
-      disabled: !calendar || !activeEraDescription,
-      tooltip: activeEraDescription
-        ? "Show/hide active era description in calendar view"
-        : "The active era has no description",
+      disabled: !calendar || !hasActiveDateDescription,
+      tooltip: hasActiveDateDescription
+        ? "Show/hide active era and epoch descriptions in calendar view"
+        : "The active era and epoch have no descriptions",
       onClick: () => {
         if (!calendar) {
           return;
@@ -667,6 +688,7 @@ export class WeatherRangeBatchModal extends Modal {
 
 export class TimelineInsertModal extends Modal {
   private presentation: TimelineInsertPresentation = "vertical";
+  private tagMatch: "any" | "all" = "any";
   private titleText = "";
   private jumpToToday = true;
   private readonly selectedCalendarIds = new Set<string>();
@@ -737,6 +759,18 @@ export class TimelineInsertModal extends Modal {
         text.setValue(this.titleText);
         text.onChange((value) => {
           this.titleText = value;
+        });
+      });
+	  
+    new Setting(contentEl)
+      .setName("Tag matching")
+      .setDesc("Choose whether an event needs any selected tag or every selected tag.")
+      .addDropdown((dropdown) => {
+        dropdown.addOption("any", "Any selected tag (OR)");
+        dropdown.addOption("all", "All selected tags (AND)");
+        dropdown.setValue(this.tagMatch);
+        dropdown.onChange((value) => {
+          this.tagMatch = value === "all" ? "all" : "any";
         });
       });
 
@@ -920,6 +954,7 @@ export class TimelineInsertModal extends Modal {
       excludeTags: [...this.excludedTagRefs].sort((left, right) =>
         left.localeCompare(right, undefined, { sensitivity: "base" })
       ),
+	  tagMatch: this.tagMatch,
       jumpToToday: this.jumpToToday
     });
 
@@ -940,6 +975,7 @@ function buildTimelineYamlBlock(input: {
   calendars: string[];
   includeTags: string[];
   excludeTags: string[];
+  tagMatch: "any" | "all";
   jumpToToday: boolean;
 }): string {
   const fence = input.layout === "h" ? "time-timeline-h" : "time-timeline-cal";
@@ -970,6 +1006,10 @@ function buildTimelineYamlBlock(input: {
     input.excludeTags.forEach((tagRef) => {
       lines.push(`  - ${formatYamlScalar(tagRef)}`);
     });
+  }
+  
+  if (input.tagMatch === "all") {
+    lines.push("tagMatch: all");
   }
 
   if (input.jumpToToday) {

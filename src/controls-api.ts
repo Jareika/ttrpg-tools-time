@@ -1,4 +1,4 @@
-import { getEraForDate } from "./calendar";
+import { getEraForDate, getEpochForDate } from "./calendar";
 import type TtrpgToolsTimePlugin from "./main";
 
 export const TTRPG_TOOLS_TIME_CONTROLS_API_VERSION = 1;
@@ -84,6 +84,17 @@ export function createTimeControlsApi(
       isAvailable: () => plugin.activeCalendar !== null,
       execute: async () => {
         await plugin.jumpToToday();
+      }
+    },
+    {
+      id: "calendar.jump-to-date",
+      name: "Jump to date",
+      icon: "calendar-search",
+      group: "Navigation",
+      description: "Open a dialog to jump to a specific calendar date.",
+      isAvailable: () => plugin.activeCalendar !== null,
+      execute: async () => {
+        plugin.openQuickDateJumpModal();
       }
     },
     {
@@ -234,19 +245,25 @@ export function createTimeControlsApi(
     },
     {
       id: "era.toggle-description",
-      name: "Toggle era description",
+      name: "Toggle era & epoch descriptions",
       icon: "scroll-text",
       group: "Management",
-      description: "Show or hide the active era description in the calendar view.",
+      description: "Show or hide the active era and epoch description in the calendar view.",
       isAvailable: () => {
         const calendar = plugin.activeCalendar;
 
         return Boolean(
           calendar &&
-          getEraForDate(
-            calendar.definition,
-            calendar.state.cursorDate
-          )?.description?.trim()
+          (
+            getEraForDate(
+              calendar.definition,
+              calendar.state.cursorDate
+            )?.description?.trim() ||
+            getEpochForDate(
+              calendar.definition,
+              calendar.state.cursorDate
+            )?.description?.trim()
+          )
         );
       },
       execute: async () => {

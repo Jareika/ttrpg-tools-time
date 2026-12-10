@@ -6,6 +6,7 @@ import {
   formatLongDate,
   getEraShortLabel,
   getEraForDate,
+  getEpochForDate,
   getInlineIntercalaryHostMonthIndex,
   getIntercalaryDayRuleForDate,
   getMonth,
@@ -170,6 +171,14 @@ export class TimeCalendarView extends ItemView {
       cls: "time-calendar__rail-year",
       text: formatDisplayYear(definition, state.cursorDate, "compact")
     });
+	
+    const epoch = getEpochForDate(definition, state.cursorDate);
+    if (epoch) {
+      rail.createDiv({
+        cls: "time-calendar__rail-epoch",
+        text: epoch.shortName
+      });
+    }
   }
 
   private renderHeader(panel: HTMLElement, calendar: CalendarFile): void {
@@ -330,16 +339,13 @@ export class TimeCalendarView extends ItemView {
     if (month.color) {
       title.style.setProperty("--time-month-color", month.color);
     }
+    this.renderEpochLabel(intro, calendar, state.cursorDate);
     intro.createDiv({
       cls: "time-view-meta",
-      text: this.getCalendarSubheader(
-        calendar,
-        `${weekLabel} • ${formatDisplayYear(definition, state.cursorDate, "verbose")}${formatEraSuffix(definition, state.cursorDate)}`,
-        state.cursorDate
-      )
+      text: `${weekLabel} • ${formatDisplayYear(definition, state.cursorDate, "verbose")}${formatEraSuffix(definition, state.cursorDate)}`
     });
 	
-    if (this.isEraDescriptionVisible(calendar)) {
+    if (this.renderDateDescriptions(container, calendar, state.cursorDate)) {
       return;
     }
 
@@ -395,16 +401,13 @@ export class TimeCalendarView extends ItemView {
     if (month.color) {
       title.style.setProperty("--time-month-color", month.color);
     }
+	this.renderEpochLabel(intro, calendar, state.cursorDate);
     intro.createDiv({
       cls: "time-view-meta",
-      text: this.getCalendarSubheader(
-        calendar,
-        `${formatDisplayYear(definition, state.cursorDate, "verbose")}${formatEraSuffix(definition, state.cursorDate)} • ${month.days} days`,
-        state.cursorDate
-      )
+      text: `${formatDisplayYear(definition, state.cursorDate, "verbose")}${formatEraSuffix(definition, state.cursorDate)} • ${month.days} days`
     });
 	
-    if (this.isEraDescriptionVisible(calendar)) {
+    if (this.renderDateDescriptions(container, calendar, state.cursorDate)) {
       return;
     }
 
@@ -435,22 +438,19 @@ export class TimeCalendarView extends ItemView {
       cls: "time-view-title time-view-title--year",
       text: formatDisplayYear(definition, state.cursorDate, "verbose")
     });
+	this.renderEpochLabel(intro, calendar, state.cursorDate);
     intro.createDiv({
       cls: "time-view-meta",
-      text: this.getCalendarSubheader(
-        calendar,
-        [
-          `${getYearLength(definition, state.cursorDate.year)} days`,
-          `${getMonthsForYear(definition, state.cursorDate.year).filter(
-            (month) => !isIntercalaryMonth(month)
-          ).length} months`,
-          getEraShortLabel(definition, state.cursorDate)
-        ].filter((entry) => entry.length > 0).join(" • "),
-        state.cursorDate
-      )
+      text: [
+        `${getYearLength(definition, state.cursorDate.year)} days`,
+        `${getMonthsForYear(definition, state.cursorDate.year).filter(
+          (month) => !isIntercalaryMonth(month)
+        ).length} months`,
+        getEraShortLabel(definition, state.cursorDate)
+      ].filter((entry) => entry.length > 0).join(" • ")
     });
 	
-    if (this.isEraDescriptionVisible(calendar)) {
+    if (this.renderDateDescriptions(container, calendar, state.cursorDate)) {
       return;
     }
 
@@ -1122,26 +1122,80 @@ export class TimeCalendarView extends ItemView {
     return this.plugin.settings.showCalendarWeekNumbers;
   }
   
-  private getCalendarSubheader(
+  private renderDateDescriptions(
+    parent: HTMLElement,
     calendar: CalendarFile,
-    fallback: string,
     date: FantasyDate
-  ): string {
+  ): boolean {
     if (!calendar.state.showEraDescription) {
-      return fallback;
+      return false;
     }
 
-    return getEraForDate(calendar.definition, date)?.description?.trim() || fallback;
-  }
-  
-  private isEraDescriptionVisible(calendar: CalendarFile): boolean {
-    return Boolean(
-      calendar.state.showEraDescription &&
-      getEraForDate(
-        calendar.definition,
-        calendar.state.cursorDate
-      )?.description?.trim()
+    const era = getEraForDate(calendar.definition, date);
+    const epoch = getEpochForDate(calendar.definition, date);
+    const descriptions = [
+      {
+        kind: "Era",
+        name: era?.name,
+        text: era?.description?.trim()
+      },
+      {
+        kind: "Epoch",
+        name: epoch?.name,
+        text: epoch?.description?.trim()
+      }
+    ].filter(
+      (
+        entry
+      ): entry is { kind: string; name: string; text: string } =>
+        Boolean(entry.name && entry.text)
     );
+
+    if (descriptions.length === 0) {
+      return false;
+    }
+
+    const section = parent.createDiv({
+      cls: "time-date-descriptions"
+    });
+
+    descriptions.forEach((entry) => {
+      const details = section.createEl("details", {
+        cls: "time-date-descriptions__entry"
+      });
+
+      details.createEl("summary", {
+        cls: "time-date-descriptions__summary",
+        text: `${entry.kind} • ${entry.name}`
+      });
+
+      details.createDiv({
+        cls: "time-date-descriptions__body",
+        text: entry.text
+      });
+    });
+
+    return true;
+  }
+
+  private renderEpochLabel(
+    parent: HTMLElement,
+    calendar: CalendarFile,
+    date: FantasyDate
+  ): void {
+    const epoch = getEpochForDate(calendar.definition, date);
+
+    if (!epoch) {
+      return;
+    }
+
+    parent.createDiv({
+      cls: "time-view-epoch",
+      text:
+        epoch.shortName === epoch.name
+          ? epoch.name
+          : `${epoch.shortName} — ${epoch.name}`
+    });
   }
 
   private getActiveCalendar(): CalendarFile | null {

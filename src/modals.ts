@@ -21,6 +21,7 @@ import type {
   CalendarFile,
   CalendarViewMode,
   FantasyEra,
+  FantasyEpoch,
   FantasyYearDisplayConfig,
   MonthWeekdayMode,
   FantasyLeapDayRule,
@@ -58,6 +59,19 @@ interface EraDraft {
   endMonthIndex: number | null;
   endDay: number | null;
   startDay: number;
+}
+
+interface EpochDraft {
+  id: string;
+  name: string;
+  shortName: string;
+  description: string;
+  startYear: number;
+  startMonthIndex: number;
+  startDay: number;
+  endYear: number | null;
+  endMonthIndex: number | null;
+  endDay: number | null;
 }
 
 interface MonthDraft {
@@ -126,6 +140,7 @@ export class CalendarEditorModal extends Modal {
   private description: string;
   private bannerImageRef: string;
   private eras: EraDraft[];
+  private epochs: EpochDraft[];
   private weekdays: string[];
   private weekdayAbbreviationLength: 1 | 2 | 3 | 4 | undefined;
   private months: MonthDraft[];
@@ -205,6 +220,14 @@ export class CalendarEditorModal extends Modal {
             startDay: 1
           }
         ];
+
+    this.epochs = (definition?.epochs ?? []).map((epoch) => ({
+      ...epoch,
+      description: epoch.description ?? "",
+      endYear: epoch.endYear ?? null,
+      endMonthIndex: epoch.endMonthIndex ?? null,
+      endDay: epoch.endDay ?? null
+    }));
     this.weekdays = [...(definition?.weekdays ?? ["RAU", "ZAR", "VEL", "KRA", "LUM"])];
     this.weekdayAbbreviationLength = definition?.weekdayAbbreviationLength;
 	this.months = monthDefaults.map((month) => ({ ...month }));
@@ -330,6 +353,10 @@ export class CalendarEditorModal extends Modal {
 
     createManagerButton(shortcutGrid, "Eras", () => {
       this.openEraEditorModal();
+    });
+	
+    createManagerButton(shortcutGrid, "Epochs", () => {
+      this.openEpochEditorModal();
     });
 
     createManagerButton(shortcutGrid, "Weekdays", () => {
@@ -708,6 +735,13 @@ export class CalendarEditorModal extends Modal {
       void this.render();
     }).open();
   }
+  
+  private openEpochEditorModal(): void {
+    new EpochEditorModal(this.app, this.months, this.epochs, (nextEpochs) => {
+      this.epochs = nextEpochs;
+      void this.render();
+    }).open();
+  }
 
   private openWeekdayEditorModal(): void {
     new WeekdayEditorModal(
@@ -826,6 +860,53 @@ export class CalendarEditorModal extends Modal {
         if (left.startMonthIndex !== right.startMonthIndex) return left.startMonthIndex - right.startMonthIndex;
         return left.startDay - right.startDay;
       });
+	  
+    const sanitizedEpochs = this.epochs
+      .map((epoch, index) => {
+        const safeName =
+          epoch.name.trim().length > 0
+            ? epoch.name.trim()
+            : `Epoch ${index + 1}`;
+        const safeShortName =
+          epoch.shortName.trim().length > 0
+            ? epoch.shortName.trim()
+            : safeName;
+        const safeStartMonthIndex = clamp(
+          epoch.startMonthIndex,
+          0,
+          sanitizedMonths.length - 1
+        );
+        const safeStartDay = clamp(
+          epoch.startDay,
+          1,
+          sanitizedMonths[safeStartMonthIndex]?.days ?? 1
+        );
+
+        return {
+          id: slugify(epoch.id || safeShortName || safeName),
+          name: safeName,
+		  shortName: safeShortName,
+          description: epoch.description.trim() || undefined,
+          startYear: Math.trunc(epoch.startYear || 0),
+          startMonthIndex: safeStartMonthIndex,
+          startDay: safeStartDay,
+          ...normalizeEpochEndDraft(epoch, sanitizedMonths)
+        };
+      })
+      .sort((left, right) =>
+        compareEraDateParts(
+          {
+            year: left.startYear,
+            monthIndex: left.startMonthIndex,
+            day: left.startDay
+          },
+          {
+            year: right.startYear,
+            monthIndex: right.startMonthIndex,
+            day: right.startDay
+          }
+        )
+      );
 
     const name = this.name.trim();
     const id = slugify(this.id || this.name);
@@ -982,6 +1063,7 @@ export class CalendarEditorModal extends Modal {
         name,
         eraLabel: sanitizedEras[0]?.shortName ?? "",
         eras: sanitizedEras,
+		epochs: sanitizedEpochs,
         weekdays: sanitizedWeekdays,
 		weekdayAbbreviationLength: this.weekdayAbbreviationLength,
         months: sanitizedMonths,
@@ -1436,6 +1518,7 @@ class TimelineFilterPaneSettingsModal extends Modal {
   private showYears: boolean;
   private showMonths: boolean;
   private showEras: boolean;
+  private showEpochs: boolean;
   private yearSelectorMode: TimelineFilterPaneSettings["yearSelectorMode"];
   private monthSelectorMode: TimelineFilterPaneSettings["monthSelectorMode"];
   private contentOrder: TimelineFilterPaneSettings["contentOrder"];
@@ -1453,6 +1536,7 @@ class TimelineFilterPaneSettingsModal extends Modal {
       this.showYears &&
       settings?.showMonths !== false;
     this.showEras = settings?.showEras !== false;
+	this.showEpochs = settings?.showEpochs !== false;
     this.yearSelectorMode = settings?.yearSelectorMode ?? "buttons";
     this.monthSelectorMode = settings?.monthSelectorMode ?? "buttons";
     this.contentOrder = settings?.contentOrder ?? "dates-first";
@@ -1516,6 +1600,18 @@ class TimelineFilterPaneSettingsModal extends Modal {
           this.showEras = value;
         });
       });
+	  
+    new Setting(contentEl)
+      .setName("Show epoch filter")
+      .setDesc(
+        "Displays epochs which contain at least one currently available timeline event."
+      )
+      .addToggle((toggle) => {
+        toggle.setValue(this.showEpochs);
+        toggle.onChange((value) => {
+          this.showEpochs = value;
+        });
+      });
 	
     if (this.showYears) {
       new Setting(contentEl)
@@ -1577,6 +1673,7 @@ class TimelineFilterPaneSettingsModal extends Modal {
           showYears: this.showYears,
           showMonths: this.showYears && this.showMonths,
           showEras: this.showEras,
+		  showEpochs: this.showEpochs,
           yearSelectorMode: this.yearSelectorMode,
           monthSelectorMode: this.monthSelectorMode,
           contentOrder: this.contentOrder
@@ -1647,6 +1744,18 @@ class TimelineStyleModal extends Modal {
       });
 	  
     new Setting(contentEl)
+      .setName("Automatic lanes in horizontal timeline")
+      .setDesc(
+        "Overlapping events are placed in additional lanes. Events in lower lanes visually extend across overlapping events above them. This changes only the visual layout, not event dates."
+      )
+      .addToggle((toggle) => {
+        toggle.setValue(this.draft.horizontalLaneLayout === true);
+        toggle.onChange((value) => {
+          this.draft.horizontalLaneLayout = value || undefined;
+        });
+      });
+	  
+    new Setting(contentEl)
       .setName("Show moon phases")
       .setDesc("Shows the moon phases for the currently selected calendar date in the timeline header.")
       .addToggle((toggle) => {
@@ -1677,8 +1786,8 @@ class TimelineStyleModal extends Modal {
           slider
             .setLimits(12, 128, 1)
             .setValue(this.draft.moonSize ?? 28)
-            .setDisplayFormat((value) => `${Math.trunc(value)} px`)
-            .onChange((value) => {
+            .setDynamicTooltip()
+            .onChange((value: number) => {
               this.draft.moonSize = Math.trunc(value);
             });
         });
@@ -2131,6 +2240,268 @@ class EraEditorModal extends Modal {
     for (let index = 0; index < sanitized.length - 1; index += 1) {
       if (doErasOverlap(sanitized[index], sanitized[index + 1], months)) {
         new Notice(`Eras "${sanitized[index].name}" and "${sanitized[index + 1].name}" overlap.`);
+        return;
+      }
+    }
+
+    this.onSave(sanitized);
+    this.close();
+  }
+}
+
+class EpochEditorModal extends Modal {
+  private readonly months: MonthDraft[];
+  private epochs: EpochDraft[];
+
+  constructor(
+    app: App,
+    months: MonthDraft[],
+    epochs: EpochDraft[],
+    private readonly onSave: (epochs: EpochDraft[]) => void
+  ) {
+    super(app);
+    this.months = months.map((month) => ({ ...month }));
+    this.epochs = epochs.map((epoch) => ({ ...epoch }));
+  }
+
+  onOpen(): void {
+    prepareFlexibleModal(this);
+    this.render();
+  }
+
+  private render(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("time-modal");
+
+    contentEl.createEl("h2", { text: "Configure epochs" });
+    contentEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Epochs are independent from eras and may continue across era boundaries."
+    });
+
+    const list = contentEl.createDiv({
+      cls: "time-collection-editor__list"
+    });
+	
+    if (this.epochs.length > 0) {
+      const header = list.createDiv({
+        cls: "time-collection-editor__row time-collection-editor__row--epoch time-collection-editor__row--epoch-header"
+      });
+
+      [
+        "Name",
+        "Short",
+        "Start year",
+        "Start month",
+        "Start day",
+        "End year",
+        "End month",
+        "End day",
+        ""
+      ].forEach((label) => {
+        header.createDiv({
+          cls: "time-collection-editor__column-label",
+          text: label
+        });
+      });
+    }
+
+    this.epochs.forEach((epoch, index) => {
+      const item = list.createDiv({ cls: "time-era-editor__item" });
+      const row = item.createDiv({
+        cls: "time-collection-editor__row time-collection-editor__row--epoch"
+      });
+
+      const nameInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      nameInput.type = "text";
+      nameInput.placeholder = "Epoch name";
+      nameInput.value = epoch.name;
+      nameInput.addEventListener("input", () => {
+        this.epochs[index].name = nameInput.value;
+      });
+	  
+      const shortInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      shortInput.type = "text";
+      shortInput.placeholder = "Short label";
+      shortInput.value = epoch.shortName;
+      shortInput.addEventListener("input", () => {
+        this.epochs[index].shortName = shortInput.value;
+      });
+
+      const startYearInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      startYearInput.type = "number";
+      startYearInput.value = String(epoch.startYear);
+      startYearInput.addEventListener("input", () => {
+        this.epochs[index].startYear = Math.trunc(
+          Number(startYearInput.value) || 0
+        );
+      });
+
+      const startMonthSelect = createMonthSelect(
+        row,
+        this.months,
+        epoch.startMonthIndex,
+        "time-collection-editor__input"
+      );
+      startMonthSelect.addEventListener("change", () => {
+        this.epochs[index].startMonthIndex = Math.trunc(
+          Number(startMonthSelect.value) || 0
+        );
+      });
+
+      const startDayInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      startDayInput.type = "number";
+      startDayInput.min = "1";
+      startDayInput.value = String(epoch.startDay);
+      startDayInput.addEventListener("input", () => {
+        this.epochs[index].startDay = Math.max(
+          1,
+          Math.trunc(Number(startDayInput.value) || 1)
+        );
+      });
+
+      const endYearInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      endYearInput.type = "number";
+      endYearInput.placeholder = "Open";
+      endYearInput.value =
+        epoch.endYear === null ? "" : String(epoch.endYear);
+      endYearInput.addEventListener("input", () => {
+        this.epochs[index].endYear = parseNullableInt(endYearInput.value);
+      });
+
+      const endMonthSelect = createOptionalMonthSelect(
+        row,
+        this.months,
+        epoch.endMonthIndex,
+        "time-collection-editor__input"
+      );
+      endMonthSelect.addEventListener("change", () => {
+        this.epochs[index].endMonthIndex =
+          endMonthSelect.value === ""
+            ? null
+            : Math.trunc(Number(endMonthSelect.value) || 0);
+      });
+
+      const endDayInput = row.createEl("input", {
+        cls: "time-collection-editor__input"
+      });
+      endDayInput.type = "number";
+      endDayInput.min = "1";
+      endDayInput.placeholder = "Open";
+      endDayInput.value =
+        epoch.endDay === null ? "" : String(epoch.endDay);
+      endDayInput.addEventListener("input", () => {
+        this.epochs[index].endDay = parseNullableInt(endDayInput.value);
+      });
+
+      createDeleteIconButton(row, () => {
+        this.epochs.splice(index, 1);
+        this.render();
+      });
+
+      const description = item.createDiv({
+        cls: "time-era-editor__description-field"
+      });
+      description.createEl("label", {
+        cls: "time-calendar-editor__mini-label",
+        text: "Description"
+      });
+
+      const descriptionInput = description.createEl("textarea", {
+        cls: "time-event-editor__textarea"
+      });
+      descriptionInput.rows = 2;
+      descriptionInput.placeholder = "Optional epoch description";
+      descriptionInput.value = epoch.description;
+      descriptionInput.addEventListener("input", () => {
+        this.epochs[index].description = descriptionInput.value;
+      });
+    });
+
+    const toolbar = contentEl.createDiv({
+      cls: "time-collection-editor__toolbar"
+    });
+    createManagerButton(toolbar, "Add epoch", () => {
+      this.epochs.push({
+        id: "",
+        name: `Epoch ${this.epochs.length + 1}`,
+		shortName: `EPOCH${this.epochs.length + 1}`,
+        description: "",
+        startYear: 0,
+        startMonthIndex: 0,
+        startDay: 1,
+        endYear: null,
+        endMonthIndex: null,
+        endDay: null
+      });
+      this.render();
+    }, false, true);
+
+    const footer = contentEl.createDiv({ cls: "time-modal__footer" });
+    createManagerButton(footer, "Save", () => this.submit(), false, true);
+    createManagerButton(footer, "Cancel", () => this.close());
+  }
+
+  private submit(): void {
+    const months = this.months.length > 0
+      ? this.months
+      : [{ id: "month-1", name: "Month 1", days: 30 }];
+
+    const sanitized = this.epochs.map((epoch, index) => {
+      const name = epoch.name.trim() || `Epoch ${index + 1}`;
+	  const shortName = epoch.shortName.trim() || name;
+      const startMonthIndex = clamp(
+        epoch.startMonthIndex,
+        0,
+        months.length - 1
+      );
+      const startDay = clamp(
+        epoch.startDay,
+        1,
+        months[startMonthIndex]?.days ?? 1
+      );
+
+      return {
+        ...epoch,
+        id: slugify(epoch.id || shortName || name),
+        name,
+		shortName,
+        description: epoch.description.trim(),
+        startYear: Math.trunc(epoch.startYear || 0),
+        startMonthIndex,
+        startDay,
+        ...normalizeEpochEndDraft(epoch, months)
+      };
+    });
+
+    for (const epoch of sanitized) {
+      if (
+        typeof epoch.endYear === "number" &&
+        compareEraDateParts(
+          {
+            year: epoch.startYear,
+            monthIndex: epoch.startMonthIndex,
+            day: epoch.startDay
+          },
+          {
+            year: epoch.endYear,
+            monthIndex: epoch.endMonthIndex ?? 0,
+            day: epoch.endDay ?? 1
+          }
+        ) > 0
+      ) {
+        new Notice(`Epoch "${epoch.name}" ends before it starts.`);
         return;
       }
     }
@@ -4510,6 +4881,35 @@ function normalizeEraEndDraft(
   };
 }
 
+function normalizeEpochEndDraft(
+  epoch: EpochDraft,
+  months: Array<{ days: number }>
+): Pick<FantasyEpoch, "endYear" | "endMonthIndex" | "endDay"> {
+  if (
+    epoch.endYear === null &&
+    epoch.endMonthIndex === null &&
+    epoch.endDay === null
+  ) {
+    return {};
+  }
+
+  const endMonthIndex = clamp(
+    epoch.endMonthIndex ?? Math.max(0, months.length - 1),
+    0,
+    Math.max(0, months.length - 1)
+  );
+
+  return {
+    endYear: epoch.endYear ?? epoch.startYear,
+    endMonthIndex,
+    endDay: clamp(
+      epoch.endDay ?? (months[endMonthIndex]?.days ?? 1),
+      1,
+      months[endMonthIndex]?.days ?? 1
+    )
+  };
+}
+
 function cloneLeapMonthRules(rules: FantasyLeapMonthRule[]): FantasyLeapMonthRule[] {
   return rules.map((rule) => ({
     ...rule,
@@ -4812,6 +5212,8 @@ function normalizeCalendarTimelineStyle(
         : timeline.align === "left"
           ? "left"
           : undefined,
+    horizontalLaneLayout:
+      timeline.horizontalLaneLayout === true ? true : undefined,
     showMoons: timeline.showMoons === true ? true : undefined,
 	hoverPreviewImageOnly: timeline.hoverPreviewImageOnly,
     moonSize: normalizePositiveInteger(timeline.moonSize),
@@ -4905,6 +5307,7 @@ function hasCalendarTimelineStyleValues(value: CalendarTimelineStyle): boolean {
   return (
     typeof value.name === "string" ||
     typeof value.align === "string" ||
+	value.horizontalLaneLayout === true ||
     value.showMoons === true ||
 	typeof value.hoverPreviewImageOnly === "boolean" ||
     typeof value.moonSize === "number" ||

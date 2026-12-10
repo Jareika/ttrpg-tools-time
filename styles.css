@@ -1292,6 +1292,46 @@ body .status-bar {
   color: var(--time-rail-year-color);
 }
 
+.time-calendar__rail-epoch {
+  width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--time-muted-text);
+  font-size: 0.66rem;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time-date-descriptions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 22px;
+}
+
+.time-date-descriptions__entry {
+  border: 1px solid var(--time-border);
+  border-radius: 12px;
+  background: var(--time-card-bg);
+  overflow: hidden;
+}
+
+.time-date-descriptions__summary {
+  padding: 12px 14px;
+  color: var(--time-heading);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.time-date-descriptions__body {
+  padding: 0 14px 14px;
+  color: var(--time-strong-text);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
 .time-calendar__panel {
   flex: 1;
   min-width: 0;
@@ -1367,6 +1407,15 @@ body .status-bar {
 .time-view-meta {
   font-size: 0.95rem;
   color: var(--time-muted-text);
+}
+
+.time-view-epoch {
+  margin: 4px 0 2px;
+  color: var(--time-heading-soft);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .time-month-section {
@@ -2354,6 +2403,10 @@ body .status-bar {
   gap: 12px;
 }
 
+.time-quick-date-jump {
+  width: min(390px, 88vw);
+}
+
 .time-inline-fields {
   display: grid;
   gap: 12px;
@@ -2741,6 +2794,28 @@ body .status-bar {
     140px
     80px
     38px;
+}
+
+.time-collection-editor__row--epoch {
+  grid-template-columns:
+    minmax(180px, 1.2fr)
+    110px
+	110px
+    140px
+    80px
+    110px
+    140px
+    80px
+    38px;
+}
+
+.time-collection-editor__row--epoch-header {
+  margin-bottom: 2px;
+}
+
+.time-collection-editor__row--epoch-header
+  .time-collection-editor__column-label:last-child {
+  visibility: hidden;
 }
 
 .time-era-editor__item {
@@ -3439,6 +3514,7 @@ body .status-bar {
   .time-collection-editor__row--month,
   .time-collection-editor__row--named-year,
   .time-collection-editor__row--era,
+  .time-collection-editor__row--epoch,
   .time-collection-editor__row--moon,
   .time-collection-editor__row--leap-rule,
   .time-collection-editor__row--moon-header,
@@ -4089,6 +4165,54 @@ body .status-bar {
   overflow-y: visible;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 8px;
+}
+
+.time-timeline-view .simple-timeline .tl-h-lanes-scroller {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 8px;
+}
+
+.time-timeline-view .simple-timeline .tl-h-lanes {
+  display: grid;
+  grid-template-columns: repeat(
+    var(--tl-h-lane-cols, 1),
+    var(--tl-h-lane-col-w, 380px)
+  );
+  grid-template-rows: repeat(
+    var(--tl-h-lane-rows, 1),
+    max-content
+  );
+  grid-auto-rows: max-content;
+  align-items: start;
+  gap: 18px 14px;
+  min-width: max-content;
+  padding: 2px 2px 12px;
+}
+
+.time-timeline-view .simple-timeline .tl-h-lane-item {
+  width: 100%;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.time-timeline-view .simple-timeline .tl-h-lane-item .tl-grid.no-media {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.time-timeline-view .simple-timeline .tl-h-lane-item .tl-grid.has-media {
+  grid-template-columns:
+    minmax(120px, var(--tl-media-w, 200px))
+    minmax(160px, 1fr);
+}
+
+.time-timeline-view .simple-timeline
+  .tl-h-lane-item.tl-align-right
+  .tl-grid.has-media {
+  grid-template-columns:
+    minmax(160px, 1fr)
+    minmax(120px, var(--tl-media-w, 200px));
 }
 
 .time-timeline-view .simple-timeline .tl-h-content.tl-horizontal.tl-h-mixed {

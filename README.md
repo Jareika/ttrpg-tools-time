@@ -23,6 +23,13 @@ All calendar, event, weather, tag-pack, and reference data is stored as readable
   - optional end dates
   - short labels
   - descriptions
+- Independent epochs with:
+  - start dates
+  - optional end dates
+  - short labels for compact Calendar Rail display
+  - descriptions
+  - timeline filtering
+  - optional Calendar Rail display
 - Named years
 - Named calendar weeks
 - Per-month accent colors
@@ -104,6 +111,7 @@ The left calendar rail displays:
 - era label
 - month name
 - year
+- active epoch short label
 - optional banner image
 
 Clicking the rail switches to the next linked calendar when linked calendars are configured.
@@ -205,11 +213,12 @@ Features:
 
 - Vertical cross timeline
 - Horizontal mixed timeline
+- Horizontal Timeline lane layout for overlapping events
 - Horizontal stacked timeline
 - Horizontal Grid mode
 - Vertical Grid mode
 - Tag include / exclude filters
-- Year, month, and era filters
+- Year, month, epoch and era filters
 - Linked-calendar inclusion
 - Today jump button
 - Event cards with:
@@ -229,6 +238,7 @@ Available settings include:
 
 - timeline title
 - image alignment
+- optional automatic horizontal lanes for overlapping events
 - moon display
 - optional hover previews only when hovering event images
 - moon size
@@ -322,6 +332,12 @@ When the active calendar has linked calendars, the pane also displays calendar c
 - When linked calendars are included, eras remain calendar-specific even if
   multiple calendars use identical era names.
 
+### Epoch filtering
+
+- Epochs are independent from eras and may continue across era boundaries.
+- Epoch chips are shown only when currently available timeline events belong to an epoch.
+- Epoch filters use event start dates, just like era filters.
+
 ### Calendar-specific Filter Pane settings
 
 Each calendar can configure the standalone Timeline Filter pane:
@@ -329,6 +345,7 @@ Each calendar can configure the standalone Timeline Filter pane:
 - show or hide year filters
 - show or hide month filters
 - show or hide era filters
+- show or hide epoch filters
 - choose buttons or a dropdown for year filters
 - choose buttons or a collapsible multi-select dropdown for month filters
 - choose whether date/era controls or tag controls appear first
