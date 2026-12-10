@@ -66,31 +66,13 @@ export function buildTimelineLaneLayout<T>(
       lane = laneTails.length;
     }
 
-    let visualEnd = { ...entry.end };
-
-    drafts
-      .filter((candidate) => candidate.lane < lane)
-      .filter((candidate) =>
-        dateRangesOverlap(
-          entry.start,
-          entry.end,
-          candidate.start,
-          candidate.end
-        )
-      )
-      .forEach((candidate) => {
-        if (compareFantasyDate(candidate.visualEnd, visualEnd) > 0) {
-          visualEnd = { ...candidate.visualEnd };
-        }
-      });
-
-    laneTails[lane] = { ...visualEnd };
+    laneTails[lane] = { ...entry.end };
 
     drafts.push({
       value: entry.value,
       start: { ...entry.start },
       end: { ...entry.end },
-      visualEnd,
+      visualEnd: { ...entry.end },
       lane,
       column: 0,
       columnSpan: 1,
@@ -98,31 +80,84 @@ export function buildTimelineLaneLayout<T>(
     });
   });
 
-  const boundaries = uniqueSortedDates(
-    drafts.flatMap((placement) => [
-      placement.start,
-      placement.visualEnd
-    ])
-  );
-  const columnByDate = new Map(
-    boundaries.map((date, index) => [dateKey(date), index] as const)
-  );
+  const placementsByLane = new Map<number, DraftPlacement<T>[]>();
 
   drafts.forEach((placement) => {
-    const startColumn = columnByDate.get(dateKey(placement.start)) ?? 0;
-    const endColumn =
-      columnByDate.get(dateKey(placement.visualEnd)) ?? startColumn;
-
-    placement.column = startColumn;
-    placement.columnSpan = Math.max(1, endColumn - startColumn + 1);
+    const entries = placementsByLane.get(placement.lane) ?? [];
+    entries.push(placement);
+    placementsByLane.set(placement.lane, entries);
   });
+  
+  placementsByLane.forEach((placements) => {
+    placements.sort((left, right) => {
+      const startComparison = compareFantasyDate(left.start, right.start);
+
+      if (startComparison !== 0) {
+        return startComparison;
+      }
+
+      return left.sourceIndex - right.sourceIndex;
+    });
+  });
+
+  const firstLane = placementsByLane.get(0) ?? [];
+  firstLane.forEach((placement, column) => {
+    placement.column = column;
+    placement.columnSpan = 1;
+  });
+
+  for (let lane = 1; lane < laneTails.length; lane += 1) {
+    const placements = placementsByLane.get(lane) ?? [];
+    let nextFreeColumn = 0;
+
+    placements.forEach((placement) => {
+      const overlappingUpperPlacements = drafts.filter(
+        (candidate) =>
+          candidate.lane < lane &&
+          dateRangesOverlap(
+            placement.start,
+            placement.end,
+            candidate.start,
+            candidate.end
+          )
+      );
+
+      if (overlappingUpperPlacements.length === 0) {
+        placement.column = nextFreeColumn;
+        placement.columnSpan = 1;
+        nextFreeColumn += 1;
+        return;
+      }
+
+      const overlapStartColumn = Math.min(
+        ...overlappingUpperPlacements.map((candidate) => candidate.column)
+      );
+      const overlapEndColumn = Math.max(
+        ...overlappingUpperPlacements.map(
+          (candidate) => candidate.column + candidate.columnSpan - 1
+        )
+      );
+
+      placement.column = Math.max(overlapStartColumn, nextFreeColumn);
+      placement.columnSpan = Math.max(
+        1,
+        overlapEndColumn - overlapStartColumn + 1
+      );
+      nextFreeColumn = placement.column + placement.columnSpan;
+    });
+  }
+
+  const columnCount = Math.max(
+    1,
+    ...drafts.map((placement) => placement.column + placement.columnSpan)
+  );
 
   return {
     placements: drafts
       .sort((left, right) => left.sourceIndex - right.sourceIndex)
       .map(({ sourceIndex: _sourceIndex, ...placement }) => placement),
     laneCount: laneTails.length,
-    columnCount: boundaries.length
+    columnCount
   };
 }
 
@@ -135,16 +170,6 @@ function normalizeEndDate(
   }
 
   return { ...end };
-}
-
-function uniqueSortedDates(dates: FantasyDate[]): FantasyDate[] {
-  const byKey = new Map<string, FantasyDate>();
-
-  dates.forEach((date) => {
-    byKey.set(dateKey(date), { ...date });
-  });
-
-  return [...byKey.values()].sort(compareFantasyDate);
 }
 
 function dateRangesOverlap(
@@ -169,8 +194,4 @@ function compareFantasyDate(left: FantasyDate, right: FantasyDate): number {
   }
 
   return left.day - right.day;
-}
-
-function dateKey(date: FantasyDate): string {
-  return `${date.year}:${date.monthIndex}:${date.day}`;
 }

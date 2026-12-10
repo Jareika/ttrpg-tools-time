@@ -478,8 +478,8 @@ export class TimeTimelineView extends ItemView {
     });
 
     const laneColumnWidth = Math.max(
-      320,
-      timelineStyle.cardWidth + 180
+      600,
+      timelineStyle.cardWidth + 160
     );
 
     lanes.setCssProps({
@@ -487,6 +487,11 @@ export class TimeTimelineView extends ItemView {
       "--tl-h-lane-rows": String(Math.max(1, layout.laneCount)),
       "--tl-h-lane-col-w": `${laneColumnWidth}px`
     });
+	
+    const renderedByLane = new Map<
+      number,
+      Array<{ column: number; columnSpan: number; el: HTMLElement; left: HorizontalEdge; right: HorizontalEdge }>
+    >();
 
     layout.placements.forEach((placement) => {
       const itemStyle = resolveTimelineItemStyle(
@@ -516,6 +521,34 @@ export class TimeTimelineView extends ItemView {
         String(placement.lane + 1),
         "important"
       );
+	  
+      const rendered = renderedByLane.get(placement.lane) ?? [];
+      rendered.push({
+        column: placement.column,
+        columnSpan: placement.columnSpan,
+        el: row,
+        ...this.getHorizontalEdges(placement.value, itemStyle)
+      });
+      renderedByLane.set(placement.lane, rendered);
+    });
+
+    renderedByLane.forEach((items) => {
+      items.sort((left, right) => left.column - right.column);
+
+      for (let index = 0; index < items.length - 1; index += 1) {
+        const left = items[index];
+        const right = items[index + 1];
+
+        if (
+          !left ||
+          !right ||
+          left.column + left.columnSpan !== right.column
+        ) {
+          continue;
+        }
+
+        this.applyHorizontalJoin(left, right);
+      }
     });
   }
   

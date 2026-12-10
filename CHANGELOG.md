@@ -25,6 +25,10 @@ Changelog
 - The lane layout keeps chronological gaps visible and supports three or more lanes when required.
 - The lane behavior is configured per calendar in **Timeline style** and does not modify stored event dates.
 - Added a **Jump to date** modal for quickly selecting a calendar year, month, and day from the Controls pane and public Controls API.
+- Refined horizontal Timeline lane layout behavior.
+- Cards in the first (top) lane now always retain the original fixed card width and sequential layout.
+- Only cards in lower lanes expand across columns when their actual date range overlaps cards in higher lanes.
+- Lane assignment now uses real event ranges only, preventing visual card expansion from creating unnecessary extra lanes.
 
 # 1.0.0
 - Documented that year `0` and negative years are supported across calendar navigation, events, Frontmatter imports, weather, moons, and recurrence calculations.

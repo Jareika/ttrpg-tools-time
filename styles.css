@@ -4185,7 +4185,7 @@ body .status-bar {
   );
   grid-auto-rows: max-content;
   align-items: start;
-  gap: 18px 14px;
+  gap: 24px 0;
   min-width: max-content;
   padding: 2px 2px 12px;
 }
@@ -4255,13 +4255,17 @@ body .status-bar {
     var(--tl-media-w, 200px);
 }
 
-.time-timeline-view .simple-timeline .tl-h-item.tl-h-join-left-box .tl-box.callout {
+.time-timeline-view .simple-timeline
+  :is(.tl-h-item, .tl-h-lane-item).tl-h-join-left-box
+  .tl-box.callout {
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
 
-.time-timeline-view .simple-timeline .tl-h-item.tl-h-join-right-box .tl-box.callout {
+.time-timeline-view .simple-timeline
+  :is(.tl-h-item, .tl-h-lane-item).tl-h-join-right-box
+  .tl-box.callout {
   border-right: none;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
