@@ -1,6 +1,6 @@
 {
   "name": "ttrpg-tools-time",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "Fantasy calendar with timeline view.",
   "main": "main.js",
   "type": "module",
@@ -28,6 +28,9 @@
   },
   "dependencies": {
     "obsidian": "1.13.0"
+  },
+  "overrides": {
+    "moment": "2.31.0"
   },
   "allowScripts": {
     "esbuild@0.25.5": true
