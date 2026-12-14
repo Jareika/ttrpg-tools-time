@@ -1,6 +1,6 @@
 Changelog
 
-# Unreleased
+# 1.1.0
 - Added configurable Timeline tag matching for included tags.
 - Timeline filters can now match **any selected tag** (OR, default) or **all selected tags** (AND).
 - Tag exclusions still take priority in both matching modes.
@@ -29,6 +29,18 @@ Changelog
 - Cards in the first (top) lane now always retain the original fixed card width and sequential layout.
 - Only cards in lower lanes expand across columns when their actual date range overlaps cards in higher lanes.
 - Lane assignment now uses real event ranges only, preventing visual card expansion from creating unnecessary extra lanes.
+- Added a calendar-level **Enable year 0** option.
+- Calendars can now use either astronomical year numbering (`… -1, 0, 1 …`) or historical year numbering without year `0` (`… -2, -1, 1, 2 …`).
+- Calendar-core date navigation now skips year `0` when it is disabled.
+- Absolute-day conversion, weekday progression, leap cycles, intercalary-day cycles, weather-cycle reset calculations, and era-relative years now remain continuous when crossing the `-1 → 1` boundary.
+- Calendar dates containing year `0` are normalized to year `1` when year `0` is disabled.
+- Fixed recurrence expansion and event-index rebuilding for calendars without year `0`.
+- Multi-year events and recurring-event horizons now traverse the historical `-1 → 1` boundary without producing an invalid year `0`.
+- Pattern recurrences now correctly use year `-1` as the predecessor of year `1` when year `0` is disabled.
+- Fixed persistence of the calendar-level **Enable year 0** setting.
+- Fixed fallback Era creation for calendars without year `0`; default Eras now start in year `1`.
+- Normalized calendar markers when loading calendars without year `0`.
+- Fixed a TypeScript error in legacy event-copy cleanup caused by passing a calendar id string where a calendar definition was required.
 
 # 1.0.0
 - Documented that year `0` and negative years are supported across calendar navigation, events, Frontmatter imports, weather, moons, and recurrence calculations.

@@ -285,6 +285,7 @@ export interface FantasyCalendarDefinition {
   id: string;
   name: string;
   eraLabel: string;
+	hasYearZero: boolean;
   weekdays: string[];
   weekdayAbbreviationLength?: 1 | 2 | 3 | 4;
   months: FantasyMonth[];

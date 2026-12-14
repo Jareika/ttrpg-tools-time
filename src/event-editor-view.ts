@@ -1,6 +1,13 @@
 import { App, FuzzySuggestModal, ItemView, Notice, TFile, WorkspaceLeaf, setIcon, type FuzzyMatch } from "obsidian";
 import type TtrpgToolsTimePlugin from "./main";
-import { clampDate, getAbsoluteDay, getMonthsForYear, shiftDay, slugify } from "./calendar";
+import {
+  clampDate,
+  getAbsoluteDay,
+  getMonthsForYear,
+  normalizeCalendarYear,
+  shiftDay,
+  slugify
+} from "./calendar";
 import { createEventId } from "./events";
 import { clampTimeOfDay } from "./moons";
 import type {
@@ -1315,7 +1322,10 @@ function resolvePatternRecurrenceAnchorDate(
   calendar: CalendarFile,
   recurrence: PatternRecurrenceDraft
 ): FantasyDate | null {
-  const year = recurrence.year ?? 0;
+  const year = normalizeCalendarYear(
+    calendar.definition,
+    recurrence.year ?? 0
+  );
   const months = getMonthsForYear(calendar.definition, year);
 
   if (typeof recurrence.monthIndex === "number") {

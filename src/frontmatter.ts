@@ -1,5 +1,10 @@
 import type { TFile } from "obsidian";
-import { clampDate, getMonthsForYear, slugify } from "./calendar";
+import {
+  clampDate,
+  getMonthsForYear,
+  normalizeCalendarYear,
+  slugify
+} from "./calendar";
 import { clampTimeOfDay } from "./moons";
 import type {
   CalendarFile,
@@ -1031,7 +1036,10 @@ function getFirstPatternAnchorDate(
   calendar: CalendarFile,
   recurrence: Extract<EventRecurrenceRule, { kind: "pattern" }>
 ): FantasyDate | null {
-  const year = recurrence.year ?? 0;
+  const year = normalizeCalendarYear(
+    calendar.definition,
+    recurrence.year ?? 0
+  );
   const months = getMonthsForYear(calendar.definition, year);
 
   if (typeof recurrence.monthIndex === "number") {

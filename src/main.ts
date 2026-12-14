@@ -10,6 +10,8 @@ import {
 } from "obsidian";
 import {
   clampDate,
+  getCalendarYearSequence,
+  getCalendarYearsInRange,
   getEraForDate,
   getEpochForDate,
   normalizeFantasyClockState,
@@ -17,6 +19,7 @@ import {
   normalizeSettings,
   sameDate,
   shiftDay,
+	shiftCalendarYear,
   slugify
 } from "./calendar";
 import { CommunityLibraryModal } from "./community-library-modal";
@@ -1848,8 +1851,17 @@ export default class TtrpgToolsTimePlugin extends Plugin {
 
     const concreteEvents = new Map<string, CalendarEventDefinition>();
     const recurringSources = new Map<string, CalendarEventDefinition>();
-    const fallbackHorizon =
-      Math.max(calendar.state.todayDate.year, calendar.state.cursorDate.year) + 25;
+    const fallbackBaseYear =
+      getCalendarYearSequence(
+        calendar.definition,
+        calendar.state.todayDate.year
+      ) >= getCalendarYearSequence(
+        calendar.definition,
+        calendar.state.cursorDate.year
+      )
+        ? calendar.state.todayDate.year
+        : calendar.state.cursorDate.year;
+    const fallbackHorizon = shiftCalendarYear(calendar.definition, fallbackBaseYear, 25);
 
     sourceEvents.forEach((event) => {
       if (event.recurrence) {
@@ -1871,7 +1883,7 @@ export default class TtrpgToolsTimePlugin extends Plugin {
       const startYear = Math.min(event.date.year, estimatedEndYear);
       const endYear = Math.max(event.date.year, estimatedEndYear);
 
-      for (let year = startYear; year <= endYear; year += 1) {
+      for (const year of getCalendarYearsInRange(calendar.definition, startYear, endYear)) {
         const occurrences = expandRecurringEventForYear(
           event,
           calendar.definition,
@@ -2038,7 +2050,7 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     if (sourceEvent.recurrence) {
       await this.rebuildEventRecurrenceIndex(sourceEvent.calendarId);
     } else {
-      for (const targetYear of getStoredEventYears(sourceEvent)) {
+      for (const targetYear of getStoredEventYears(sourceEvent, calendar.definition)) {
         await this.rebuildEventIndexYear(sourceEvent.calendarId, targetYear, calendar.definition);
       }
     }
@@ -2538,6 +2550,15 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     event: CalendarEventDefinition,
     calendarDefinition: CalendarFile["definition"] | undefined
   ): Promise<void> {
+    const definition =
+      calendarDefinition ??
+      this.activeCalendar?.definition ??
+      (await this.getCalendarById(event.calendarId))?.definition;
+
+    if (!definition) {
+      return;
+    }
+
     if (event.recurrence) {
       const years = await this.dataStore.listEventYears(event.calendarId);
 
@@ -2569,7 +2590,11 @@ export default class TtrpgToolsTimePlugin extends Plugin {
     const startYear = Math.min(event.date.year, event.endDate?.year ?? event.date.year);
     const endYear = Math.max(event.date.year, event.endDate?.year ?? event.date.year);
 
-    for (let year = startYear; year <= endYear; year += 1) {
+    for (const year of getCalendarYearsInRange(
+      definition,
+      startYear,
+      endYear
+    )) {
       const file = await this.dataStore.loadEventYear(event.calendarId, year);
 
       if (!file) {
@@ -3312,20 +3337,27 @@ function compareFantasyDates(left: FantasyDate, right: FantasyDate): number {
   return left.day - right.day;
 }
 
-function getStoredEventYears(event: CalendarEventDefinition): number[] {
+function getStoredEventYears(
+  event: CalendarEventDefinition,
+  definition: CalendarFile["definition"]
+): number[] {
   if (event.recurrence) {
     return [event.date.year];
   }
 
-  const startYear = Math.min(event.date.year, event.endDate?.year ?? event.date.year);
-  const endYear = Math.max(event.date.year, event.endDate?.year ?? event.date.year);
-  const years: number[] = [];
+  const eventEndYear = event.endDate?.year ?? event.date.year;
+  const startYear =
+    getCalendarYearSequence(definition, event.date.year) <=
+    getCalendarYearSequence(definition, eventEndYear)
+      ? event.date.year
+      : eventEndYear;
+  const endYear =
+    getCalendarYearSequence(definition, event.date.year) <=
+    getCalendarYearSequence(definition, eventEndYear)
+      ? eventEndYear
+      : event.date.year;
 
-  for (let year = startYear; year <= endYear; year += 1) {
-    years.push(year);
-  }
-
-  return years;
+  return getCalendarYearsInRange(definition, startYear, endYear);
 }
 
 function getIndexedYearsForEventSource(
@@ -3333,7 +3365,9 @@ function getIndexedYearsForEventSource(
   calendar: CalendarFile | null
 ): number[] {
   if (!event.recurrence) {
-    return getStoredEventYears(event);
+    return calendar
+      ? getStoredEventYears(event, calendar.definition)
+      : [event.date.year];
   }
 
   if (!calendar) {
@@ -3341,7 +3375,16 @@ function getIndexedYearsForEventSource(
   }
 
   const fallbackEndYear =
-    Math.max(calendar.state.todayDate.year, calendar.state.cursorDate.year) + 25;
+    shiftCalendarYear(
+      calendar.definition,
+      getCalendarYearSequence(
+        calendar.definition,
+        calendar.state.todayDate.year
+      ) >= getCalendarYearSequence(calendar.definition, calendar.state.cursorDate.year)
+        ? calendar.state.todayDate.year
+        : calendar.state.cursorDate.year,
+      25
+    );
   const estimatedEndYear = estimateRecurringEventEndYear(
     event,
     calendar.definition,
@@ -3349,13 +3392,7 @@ function getIndexedYearsForEventSource(
   );
   const startYear = Math.min(event.date.year, estimatedEndYear);
   const endYear = Math.max(event.date.year, estimatedEndYear);
-  const years: number[] = [];
-
-  for (let year = startYear; year <= endYear; year += 1) {
-    years.push(year);
-  }
-
-  return years;
+  return getCalendarYearsInRange(calendar.definition, startYear, endYear);
 }
 
 function eventIntersectsYear(event: CalendarEventDefinition, year: number): boolean {

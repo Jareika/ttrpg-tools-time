@@ -3,10 +3,13 @@ import {
   dayOfYearToMonthDay,
   getDayOfYear,
   getAbsoluteDay,
+	getCalendarYearSequence,
   getMonthsForYear,
+	normalizeCalendarYear,
   shiftDay,
   shiftMonth,
   shiftYear,
+	shiftCalendarYear,
   slugify
 } from "./calendar";
 import type {
@@ -551,7 +554,11 @@ export function getRecurringOccurrenceIndex(
 export function estimateRecurringEventEndYear(
   event: CalendarEventDefinition,
   definition: FantasyCalendarDefinition,
-  fallbackEndYear = event.date.year + 25
+  fallbackEndYear = shiftCalendarYear(
+    definition,
+    event.date.year,
+    25
+  )
 ): number {
   if (!event.recurrence) {
     return event.endDate?.year ?? event.date.year;
@@ -607,8 +614,17 @@ function getFastForwardOccurrenceCount(
   targetYear: number
 ): number {
   const normalizedStart = clampDate(event.date, definition);
+  const targetSequenceYear = getCalendarYearSequence(
+    definition,
+    targetYear
+  );
+  const startSequenceYear = getCalendarYearSequence(
+    definition,
+    normalizedStart.year
+  );
+	const yearDelta = targetSequenceYear - startSequenceYear;
 
-  if (targetYear <= normalizedStart.year) {
+  if (targetSequenceYear <= startSequenceYear) {
     return 0;
   }
 
@@ -622,13 +638,16 @@ function getFastForwardOccurrenceCount(
   }
 
   if (recurrence.frequency === "monthly") {
-    const yearDelta = targetYear - normalizedStart.year;
     const approxMonthCount = yearDelta * Math.max(1, definition.months.length);
+		
     return Math.max(0, Math.floor(approxMonthCount / Math.max(1, recurrence.interval)) - 2);
   }
 
   if (recurrence.frequency === "yearly") {
-    return Math.max(0, Math.floor((targetYear - normalizedStart.year) / Math.max(1, recurrence.interval)) - 1);
+    return Math.max(
+      0,
+      Math.floor(yearDelta / Math.max(1, recurrence.interval)) - 1
+    );
   }
 
   return 0;
@@ -797,7 +816,11 @@ function expandPatternRecurringEventForYear(
   const results: CalendarEventDefinition[] = [];
   const seenStarts = new Set<string>();
 
-  getPatternCandidateYears(recurrence, targetYear).forEach((year) => {
+  getPatternCandidateYears(
+    recurrence,
+    definition,
+    targetYear
+  ).forEach((year) => {
     getPatternOccurrenceDatesForYear(recurrence, definition, year).forEach((occurrenceStart) => {
       const startKey = fantasyDateKey(occurrenceStart);
 
@@ -834,12 +857,20 @@ function expandPatternRecurringEventForYear(
 
 function getPatternCandidateYears(
   recurrence: Extract<EventRecurrenceRule, { kind: "pattern" }>,
+	definition: FantasyCalendarDefinition,
   targetYear: number
 ): number[] {
-  const years = new Set<number>([targetYear, targetYear - 1]);
+  const normalizedTargetYear = normalizeCalendarYear(
+    definition,
+    targetYear
+  );
+  const years = new Set<number>([
+    normalizedTargetYear,
+    shiftCalendarYear(definition, normalizedTargetYear, -1)
+  ]);
 
   if (typeof recurrence.year === "number") {
-    years.add(recurrence.year);
+    years.add(normalizeCalendarYear(definition, recurrence.year));
   }
 
   return [...years].sort((left, right) => left - right);
@@ -850,11 +881,20 @@ function getPatternOccurrenceDatesForYear(
   definition: FantasyCalendarDefinition,
   year: number
 ): FantasyDate[] {
-  if (typeof recurrence.year === "number" && recurrence.year !== year) {
+  const normalizedYear = normalizeCalendarYear(definition, year);
+  const constrainedYear =
+    typeof recurrence.year === "number"
+      ? normalizeCalendarYear(definition, recurrence.year)
+      : undefined;
+
+  if (
+    typeof constrainedYear === "number" &&
+    constrainedYear !== normalizedYear
+  ) {
     return [];
   }
 
-  const months = getMonthsForYear(definition, year);
+  const months = getMonthsForYear(definition, normalizedYear);
   const monthIndices =
     typeof recurrence.monthIndex === "number"
       ? [recurrence.monthIndex]
@@ -864,7 +904,7 @@ function getPatternOccurrenceDatesForYear(
     .filter((monthIndex) => monthIndex >= 0 && monthIndex < months.length)
     .filter((monthIndex) => (months[monthIndex]?.days ?? 0) >= recurrence.day)
     .map((monthIndex) => ({
-      year,
+      year: normalizedYear,
       monthIndex,
       day: recurrence.day
     }))
@@ -875,7 +915,11 @@ function getFirstPatternOccurrence(
   recurrence: Extract<EventRecurrenceRule, { kind: "pattern" }>,
   definition: FantasyCalendarDefinition
 ): FantasyDate | null {
-  const baseYear = recurrence.year ?? 0;
+  const baseYear = normalizeCalendarYear(
+    definition,
+    recurrence.year ?? 0
+  );
+
   return getPatternOccurrenceDatesForYear(recurrence, definition, baseYear)[0] ?? null;
 }
 
@@ -895,7 +939,10 @@ function recurrenceDateMatchesPattern(
 ): boolean {
   const normalized = clampDate(date, definition);
 
-  if (typeof recurrence.year === "number" && normalized.year !== recurrence.year) {
+  if (
+    typeof recurrence.year === "number" &&
+    normalized.year !== normalizeCalendarYear(definition, recurrence.year)
+  ) {
     return false;
   }
 

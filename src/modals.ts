@@ -138,6 +138,7 @@ export class CalendarEditorModal extends Modal {
   private name: string;
   private id: string;
   private description: string;
+	private hasYearZero: boolean;
   private bannerImageRef: string;
   private eras: EraDraft[];
   private epochs: EpochDraft[];
@@ -197,7 +198,8 @@ export class CalendarEditorModal extends Modal {
     this.name = definition?.name ?? "New Calendar";
     this.id = existing?.id ?? slugify(this.name);
     this.description = source?.description ?? "";
-	this.bannerImageRef = source?.bannerImageRef ?? "";
+		this.hasYearZero = definition?.hasYearZero !== false;
+		this.bannerImageRef = source?.bannerImageRef ?? "";
     this.eras = definition
       ? definition.eras.map((era) => ({
           ...era,
@@ -230,7 +232,7 @@ export class CalendarEditorModal extends Modal {
     }));
     this.weekdays = [...(definition?.weekdays ?? ["RAU", "ZAR", "VEL", "KRA", "LUM"])];
     this.weekdayAbbreviationLength = definition?.weekdayAbbreviationLength;
-	this.months = monthDefaults.map((month) => ({ ...month }));
+		this.months = monthDefaults.map((month) => ({ ...month }));
     this.moons = (definition?.moons ?? []).map((moon) => ({
       ...moon,
       color: normalizeColor(moon.color),
@@ -241,7 +243,7 @@ export class CalendarEditorModal extends Modal {
       phaseLabels: [...moon.phaseLabels]
     }));
     this.namedYears = (definition?.yearNames ?? []).map((entry) => ({ ...entry }));
-	this.namedWeeks = (definition?.namedWeeks ?? []).map((entry) => ({ ...entry }));
+		this.namedWeeks = (definition?.namedWeeks ?? []).map((entry) => ({ ...entry }));
     this.startWeekdayIndex = definition?.startWeekdayIndex ?? 0;
     this.todayYear = state?.todayDate.year ?? 1166;
     this.monthWeekdayMode = definition?.monthWeekdayMode ?? "continuous";
@@ -254,7 +256,7 @@ export class CalendarEditorModal extends Modal {
         };
     this.todayMonthIndex = state?.todayDate.monthIndex ?? 0;
     this.todayDay = state?.todayDate.day ?? 1;
-	this.savedActiveView = state?.activeView ?? "year";
+		this.savedActiveView = state?.activeView ?? "year";
 
     const seasons = definition?.seasons?.length
       ? definition.seasons
@@ -290,10 +292,10 @@ export class CalendarEditorModal extends Modal {
 
 	this.defaultWeatherPackId = source?.defaultWeatherPackId ?? "general";
 	this.weatherEnabled = source?.weatherEnabled ?? true;
-    this.selectedTagPackIds = new Set(source?.linkedTagPackIds ?? []);
+  this.selectedTagPackIds = new Set(source?.linkedTagPackIds ?? []);
 	this.selectedCalendarIds = new Set(source?.linkedCalendarIds ?? []);
-    this.selectedWeatherPackIds = new Set(source?.linkedWeatherPackIds ?? []);
-    this.autoGenerateLinkedWeatherReferences = source?.autoGenerateLinkedWeatherReferences ?? false;
+  this.selectedWeatherPackIds = new Set(source?.linkedWeatherPackIds ?? []);
+  this.autoGenerateLinkedWeatherReferences = source?.autoGenerateLinkedWeatherReferences ?? false;
 	this.timeline = cloneCalendarTimelineStyle(source?.timeline);
 	this.timelineFilter = cloneTimelineFilterPaneSettings(source?.timelineFilter);
   }
@@ -496,6 +498,14 @@ export class CalendarEditorModal extends Modal {
 
     const displayChecks = todayBlock.createDiv({
       cls: "time-calendar-editor__checkbox-list"
+    });
+		
+    createCompactCheckbox(displayChecks, {
+      label: "Enable year 0",
+      checked: this.hasYearZero,
+      onChange: (checked) => {
+        this.hasYearZero = checked;
+      }
     });
 
     createCompactCheckbox(displayChecks, {
@@ -1062,20 +1072,21 @@ export class CalendarEditorModal extends Modal {
         id,
         name,
         eraLabel: sanitizedEras[0]?.shortName ?? "",
+				hasYearZero: this.hasYearZero,
         eras: sanitizedEras,
-		epochs: sanitizedEpochs,
+				epochs: sanitizedEpochs,
         weekdays: sanitizedWeekdays,
-		weekdayAbbreviationLength: this.weekdayAbbreviationLength,
+				weekdayAbbreviationLength: this.weekdayAbbreviationLength,
         months: sanitizedMonths,
         leapMonths: sanitizedLeapMonths,
         leapDays: sanitizedLeapDays,
-		intercalaryDays: sanitizedIntercalaryDays,
+				intercalaryDays: sanitizedIntercalaryDays,
         weatherProfile: this.weatherProfile,
         moons: sanitizedMoons,
         yearNames: sanitizedNamedYears,
-		namedWeeks: sanitizedNamedWeeks,
+				namedWeeks: sanitizedNamedWeeks,
         startWeekdayIndex: clamp(this.startWeekdayIndex, 0, sanitizedWeekdays.length - 1),
-		monthWeekdayMode: this.monthWeekdayMode,
+				monthWeekdayMode: this.monthWeekdayMode,
         seasons: sanitizedSeasons,
         time: {
           enabled: this.timeEnabled,
@@ -1099,16 +1110,16 @@ export class CalendarEditorModal extends Modal {
         showEraDescription: this.existing?.state.showEraDescription ?? false
       },
       bannerImageRef: this.bannerImageRef.trim() || undefined,
-	  weatherEnabled: this.weatherEnabled,
-	  defaultWeatherPackId: this.defaultWeatherPackId,
-	  autoGenerateLinkedWeatherReferences: this.autoGenerateLinkedWeatherReferences,
-	  timeline: cloneCalendarTimelineStyle(this.timeline),
-	  timelineFilter: cloneTimelineFilterPaneSettings(this.timelineFilter),
+			weatherEnabled: this.weatherEnabled,
+			defaultWeatherPackId: this.defaultWeatherPackId,
+			autoGenerateLinkedWeatherReferences: this.autoGenerateLinkedWeatherReferences,
+			timeline: cloneCalendarTimelineStyle(this.timeline),
+			timelineFilter: cloneTimelineFilterPaneSettings(this.timelineFilter),
       linkedTagPackIds: [...this.selectedTagPackIds],
-	  linkedCalendarIds: [...this.selectedCalendarIds],
-	  linkedWeatherPackIds: [...this.selectedWeatherPackIds],
-	  frontmatterImportValues: [...(this.existing?.frontmatterImportValues ?? [])],
-      markers: this.existing?.markers ?? []
+			linkedCalendarIds: [...this.selectedCalendarIds],
+			linkedWeatherPackIds: [...this.selectedWeatherPackIds],
+			frontmatterImportValues: [...(this.existing?.frontmatterImportValues ?? [])],
+			markers: this.existing?.markers ?? []
     });
 
     await this.plugin.saveCalendar(calendar, true);
@@ -1786,7 +1797,6 @@ class TimelineStyleModal extends Modal {
           slider
             .setLimits(12, 128, 1)
             .setValue(this.draft.moonSize ?? 28)
-            .setDynamicTooltip()
             .onChange((value: number) => {
               this.draft.moonSize = Math.trunc(value);
             });

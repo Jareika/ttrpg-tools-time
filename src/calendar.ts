@@ -104,6 +104,7 @@ export const DEFAULT_CALENDAR_DEFINITION: FantasyCalendarDefinition = {
   id: "default-calendar",
   name: "Default Calendar",
   eraLabel: "Era",
+	hasYearZero: true,
   weekdays: [...DEFAULT_WEEKDAYS],
   weekdayAbbreviationLength: undefined,
   months: cloneMonths(DEFAULT_MONTHS),
@@ -182,7 +183,7 @@ export function normalizeSettings(raw: unknown): TtrpgToolsTimeSettings {
     dayViewDateFormat: readString(record.dayViewDateFormat, DEFAULT_SETTINGS.dayViewDateFormat),
     showCalendarWeekNumbers: readBoolean(record.showCalendarWeekNumbers, DEFAULT_SETTINGS.showCalendarWeekNumbers),
     temperatureUnit: readTemperatureUnit(record.temperatureUnit),
-	controlTimeButtons: readTimeAdvanceButtons(record.controlTimeButtons),
+		controlTimeButtons: readTimeAdvanceButtons(record.controlTimeButtons),
     communityLibraryIndexUrl: readString(
       record.communityLibraryIndexUrl,
       DEFAULT_SETTINGS.communityLibraryIndexUrl
@@ -217,23 +218,24 @@ export function normalizeCalendarFile(raw: unknown): CalendarFile {
     id: readString(rawDefinition.id, readString(record.id, DEFAULT_CALENDAR_FILE.definition.id)),
     name: readString(rawDefinition.name, readString(record.name, DEFAULT_CALENDAR_FILE.definition.name)),
     eraLabel: readString(rawDefinition.eraLabel, DEFAULT_CALENDAR_FILE.definition.eraLabel),
+		hasYearZero: rawDefinition.hasYearZero ?? record.hasYearZero,
     weekdays: rawDefinition.weekdays,
-	weekdayAbbreviationLength: rawDefinition.weekdayAbbreviationLength,
+		weekdayAbbreviationLength: rawDefinition.weekdayAbbreviationLength,
     months: rawDefinition.months,
     eras: rawDefinition.eras,
-	epochs: rawDefinition.epochs,
+		epochs: rawDefinition.epochs,
     moons: rawDefinition.moons,
     leapMonths: rawDefinition.leapMonths,
-	leapDays: rawDefinition.leapDays,
-	intercalaryDays: rawDefinition.intercalaryDays,
+		leapDays: rawDefinition.leapDays,
+		intercalaryDays: rawDefinition.intercalaryDays,
     weatherProfile: rawDefinition.weatherProfile,
     yearNames: rawDefinition.yearNames,
-	namedWeeks: rawDefinition.namedWeeks,
+		namedWeeks: rawDefinition.namedWeeks,
     startWeekdayIndex: rawDefinition.startWeekdayIndex,
     seasons: rawDefinition.seasons,
     monthWeekdayMode: rawDefinition.monthWeekdayMode,
     yearDisplay: rawDefinition.yearDisplay,
-	time: rawDefinition.time
+		time: rawDefinition.time
   });
 
   const state = normalizeCalendarState(record.state, definition);
@@ -246,21 +248,21 @@ export function normalizeCalendarFile(raw: unknown): CalendarFile {
     definition,
     state,
     linkedTagPackIds: readStringArray(record.linkedTagPackIds),
-	linkedCalendarIds: readStringArray(record.linkedCalendarIds),
+		linkedCalendarIds: readStringArray(record.linkedCalendarIds),
     linkedWeatherPackIds: readStringArray(record.linkedWeatherPackIds),
-	weatherEnabled: readBoolean(record.weatherEnabled, true),
-	frontmatterImportValues: readFrontmatterImportValues(record.frontmatterImportValues),
+		weatherEnabled: readBoolean(record.weatherEnabled, true),
+		frontmatterImportValues: readFrontmatterImportValues(record.frontmatterImportValues),
     defaultWeatherPackId:
       readOptionalString(record.defaultWeatherPackId) ??
       DEFAULT_CALENDAR_FILE.defaultWeatherPackId,
-    autoGenerateLinkedWeatherReferences: readBoolean(
+			autoGenerateLinkedWeatherReferences: readBoolean(
       record.autoGenerateLinkedWeatherReferences,
       DEFAULT_CALENDAR_FILE.autoGenerateLinkedWeatherReferences ?? false
     ),
-	timeline: readTimelineStyle(record.timeline),
-	timelineFilter: readTimelineFilterPaneSettings(record.timelineFilter),
-	bannerImageRef: readOptionalString(record.bannerImageRef),
-    markers: readMarkers(record.markers),
+		timeline: readTimelineStyle(record.timeline),
+		timelineFilter: readTimelineFilterPaneSettings(record.timelineFilter),
+		bannerImageRef: readOptionalString(record.bannerImageRef),
+    markers: readMarkers(record.markers, definition),
     description: readOptionalString(record.description)
   };
 }
@@ -297,6 +299,7 @@ function normalizeDefinition(raw: unknown): FantasyCalendarDefinition {
   const normalizedWeekdays = weekdays.length > 0 ? weekdays : [...DEFAULT_CALENDAR_DEFINITION.weekdays];
   const normalizedMonths = months.length > 0 ? months : cloneMonths(DEFAULT_MONTHS);
   const weatherProfile = readWeatherProfile(record.weatherProfile, normalizedMonths);
+	const hasYearZero = readBoolean(record.hasYearZero, true);
   const seasonCycleLength = getSeasonCycleLengthForMonths(weatherProfile, normalizedMonths);
   const leapDays = readLeapDays(record.leapDays, normalizedMonths);
   const configuredIntercalaryDays = readIntercalaryDays(
@@ -313,6 +316,7 @@ function normalizeDefinition(raw: unknown): FantasyCalendarDefinition {
     id: readString(record.id, DEFAULT_CALENDAR_DEFINITION.id),
     name: readString(record.name, DEFAULT_CALENDAR_DEFINITION.name),
     eraLabel: readString(record.eraLabel, DEFAULT_CALENDAR_DEFINITION.eraLabel),
+		hasYearZero,
     weekdays: normalizedWeekdays,
     weekdayAbbreviationLength: readWeekdayAbbreviationLength(
       record.weekdayAbbreviationLength
@@ -322,10 +326,15 @@ function normalizeDefinition(raw: unknown): FantasyCalendarDefinition {
     leapDays: leapDays.filter((rule) => rule.placement === "append-to-month"),
     intercalaryDays,
     weatherProfile,
-    eras: readEras(record.eras, readString(record.eraLabel, DEFAULT_CALENDAR_DEFINITION.eraLabel), normalizedMonths),
-	epochs: readEpochs(record.epochs, normalizedMonths),
+    eras: readEras(
+      record.eras,
+      readString(record.eraLabel, DEFAULT_CALENDAR_DEFINITION.eraLabel),
+      normalizedMonths,
+      hasYearZero
+    ),
+	epochs: readEpochs(record.epochs, normalizedMonths, hasYearZero),
     moons: readMoons(record.moons),
-    yearNames: readNamedYears(record.yearNames),
+    yearNames: readNamedYears(record.yearNames, hasYearZero),
 	namedWeeks: readNamedWeeks(record.namedWeeks),
 	monthWeekdayMode: readMonthWeekdayMode(record.monthWeekdayMode),
     startWeekdayIndex: mod(
@@ -631,7 +640,10 @@ function readTimeConfig(raw: unknown): FantasyTimeConfig {
   };
 }
 
-function readNamedYears(raw: unknown): FantasyNamedYear[] {
+function readNamedYears(
+  raw: unknown,
+  hasYearZero: boolean
+): FantasyNamedYear[] {
   if (!Array.isArray(raw)) {
     return [];
   }
@@ -639,7 +651,11 @@ function readNamedYears(raw: unknown): FantasyNamedYear[] {
   return raw.map((entry, index) => {
     const record = asRecord(entry);
     return {
-      year: Math.trunc(readNumber(record.year, index + 1)),
+      year: normalizeYearNumber(
+        record.year,
+        index + 1,
+        hasYearZero
+      ),
       name: readString(record.name, `Year ${index + 1}`)
     };
   });
@@ -670,10 +686,11 @@ function readNamedWeeks(raw: unknown): FantasyCalendarDefinition["namedWeeks"] {
 function readEras(
   raw: unknown,
   fallbackLabel: string,
-  months: FantasyMonth[]
+  months: FantasyMonth[],
+  hasYearZero: boolean
 ): FantasyEra[] {
   if (!Array.isArray(raw)) {
-    return buildDefaultEras(fallbackLabel);
+    return buildDefaultEras(fallbackLabel, hasYearZero);
   }
   
   if (raw.length === 0) {
@@ -685,8 +702,12 @@ function readEras(
       const record = asRecord(entry);
       const shortName = readString(record.shortName, fallbackLabel || `ERA${index + 1}`);
       const name = readString(record.name, `Era ${index + 1}`);
-      const startYear = Math.trunc(readNumber(record.startYear, 0));
-	  const startMonthIndex = mod(
+      const startYear = normalizeYearNumber(
+        record.startYear,
+        0,
+        hasYearZero
+      );
+			const startMonthIndex = mod(
         Math.trunc(readNumber(record.startMonthIndex, 0)),
         months.length
       );
@@ -726,7 +747,11 @@ function readEras(
         startDay,
         ...(hasEnd
           ? {
-              endYear: rawEndYear ?? startYear,
+              endYear: normalizeYearNumber(
+                rawEndYear ?? startYear,
+                startYear,
+                hasYearZero
+              ),
               endMonthIndex,
               endDay
             }
@@ -738,7 +763,8 @@ function readEras(
 
 function readEpochs(
   raw: unknown,
-  months: FantasyMonth[]
+  months: FantasyMonth[],
+  hasYearZero: boolean
 ): FantasyEpoch[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -748,8 +774,12 @@ function readEpochs(
     .map((entry, index) => {
       const record = asRecord(entry);
       const name = readString(record.name, `Epoch ${index + 1}`);
-	  const shortName = readString(record.shortName, `EPOCH${index + 1}`);
-      const startYear = Math.trunc(readNumber(record.startYear, 0));
+			const shortName = readString(record.shortName, `EPOCH${index + 1}`);
+      const startYear = normalizeYearNumber(
+        record.startYear,
+        0,
+        hasYearZero
+      );
       const startMonthIndex = mod(
         Math.trunc(readNumber(record.startMonthIndex, 0)),
         months.length
@@ -791,7 +821,11 @@ function readEpochs(
         startDay,
         ...(hasEnd
           ? {
-              endYear: rawEndYear ?? startYear,
+              endYear: normalizeYearNumber(
+                rawEndYear ?? startYear,
+                startYear,
+                hasYearZero
+              ),
               endMonthIndex,
               endDay
             }
@@ -844,18 +878,30 @@ function readSeasons(
   });
 }
 
-function readMarkers(raw: unknown): DayMarker[] {
+function readMarkers(
+  raw: unknown,
+  definition: FantasyCalendarDefinition
+): DayMarker[] {
   if (!Array.isArray(raw)) {
     return [];
   }
 
   return raw.map((entry, index) => {
     const record = asRecord(entry);
+    const date = clampDate(
+      {
+        year: Math.trunc(
+          readNumber(record.year, DEFAULT_CALENDAR_FILE.state.todayDate.year)
+        ),
+        monthIndex: Math.trunc(readNumber(record.monthIndex, 0)),
+        day: Math.max(1, Math.trunc(readNumber(record.day, 1)))
+      },
+      definition
+    );
+
     return {
       id: readString(record.id, `marker-${index + 1}`),
-      year: Math.trunc(readNumber(record.year, DEFAULT_CALENDAR_FILE.state.todayDate.year)),
-      monthIndex: Math.trunc(readNumber(record.monthIndex, 0)),
-      day: Math.max(1, Math.trunc(readNumber(record.day, 1))),
+      ...date,
       tone: readTone(record.tone),
       label: readOptionalString(record.label)
     };
@@ -1274,6 +1320,18 @@ function readNumber(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+function normalizeYearNumber(
+  value: unknown,
+  fallback: number,
+  hasYearZero: boolean
+): number {
+  const year = Math.trunc(readNumber(value, fallback));
+
+  return !hasYearZero && year === 0
+    ? 1
+    : year;
+}
+
 function readPositiveNumber(value: unknown, fallback: number): number {
   const parsed = readNumber(value, fallback);
   return parsed > 0 ? parsed : fallback;
@@ -1431,6 +1489,112 @@ export function cloneDate(date: FantasyDate): FantasyDate {
   return { ...date };
 }
 
+/**
+* When year 0 is disabled, visible years are mapped to an internally
+* continuous sequence:
+*
+*   hasYearZero = true:  ... -1, 0, 1, 2 ...
+*   hasYearZero = false: ... -2, -1, 1, 2 ...
+*
+* Without year 0, the visible year -1 corresponds to sequence year 0.
+* This ensures that absolute days, leap cycles, and days of the week
+* continue without any gaps. 
+*/
+export function isYearZeroEnabled(
+  definition: FantasyCalendarDefinition
+): boolean {
+  return definition.hasYearZero !== false;
+}
+
+export function normalizeCalendarYear(
+  definition: FantasyCalendarDefinition,
+  year: number
+): number {
+  const normalized = Math.trunc(Number(year) || 0);
+
+  if (!isYearZeroEnabled(definition) && normalized === 0) {
+    return 1;
+  }
+
+  return normalized;
+}
+
+export function getCalendarYearSequence(
+  definition: FantasyCalendarDefinition,
+  year: number
+): number {
+  const normalized = normalizeCalendarYear(definition, year);
+
+  if (isYearZeroEnabled(definition)) {
+    return normalized;
+  }
+
+  return normalized < 0
+    ? normalized + 1
+    : normalized;
+}
+
+export function getCalendarYearFromSequence(
+  definition: FantasyCalendarDefinition,
+  sequenceYear: number
+): number {
+  const normalized = Math.trunc(Number(sequenceYear) || 0);
+
+  if (isYearZeroEnabled(definition)) {
+    return normalized;
+  }
+
+  return normalized <= 0
+    ? normalized - 1
+    : normalized;
+}
+
+export function shiftCalendarYear(
+  definition: FantasyCalendarDefinition,
+  year: number,
+  delta: number
+): number {
+  return getCalendarYearFromSequence(
+    definition,
+    getCalendarYearSequence(definition, year) + Math.trunc(delta)
+  );
+}
+
+/**
+* Returns all visible calendar years within an inclusive range. 
+*
+* When year 0 is disabled, the transition from -1 to 1 is handled correctly,
+* without including an additional year 0.
+*/
+export function getCalendarYearsInRange(
+  definition: FantasyCalendarDefinition,
+  startYear: number,
+  endYear: number
+): number[] {
+  const firstYear = normalizeCalendarYear(definition, startYear);
+  const lastYear = normalizeCalendarYear(definition, endYear);
+  const steps =
+    getCalendarYearSequence(definition, lastYear) -
+    getCalendarYearSequence(definition, firstYear);
+
+  if (steps < 0) {
+    return [];
+  }
+
+  const years: number[] = [];
+  let currentYear = firstYear;
+
+  for (let index = 0; index <= steps; index += 1) {
+    years.push(currentYear);
+
+    if (index < steps) {
+      currentYear = shiftCalendarYear(definition, currentYear, 1);
+    }
+  }
+
+  return years;
+}
+
 export function sameDate(a: FantasyDate | null, b: FantasyDate | null): boolean {
   if (!a || !b) return false;
   return a.year === b.year && a.monthIndex === b.monthIndex && a.day === b.day;
@@ -1547,7 +1711,7 @@ function buildMonthsForYear(
 
   definition.leapDays
     .filter((rule) => rule.placement === "append-to-month")
-    .filter((rule) => isLeapCycleActive(rule, year))
+    .filter((rule) => isLeapCycleActive(definition, rule, year))
     .forEach((rule) => {
       const targetMonthIndex = clamp(
         rule.insertAfterMonthIndex,
@@ -1568,7 +1732,7 @@ function buildMonthsForYear(
     month: FantasyMonth;
   }> = [
     ...definition.leapMonths
-      .filter((rule) => isLeapCycleActive(rule, year))
+      .filter((rule) => isLeapCycleActive(definition, rule, year))
       .map((rule, index) => ({
         insertAfterMonthIndex: rule.insertAfterMonthIndex,
         category: 0,
@@ -1578,7 +1742,7 @@ function buildMonthsForYear(
       })),
     ...definition.leapDays
       .filter((rule) => rule.placement !== "append-to-month")
-      .filter((rule) => isLeapCycleActive(rule, year))
+      .filter((rule) => isLeapCycleActive(definition, rule, year))
       .map((rule, index) => ({
         insertAfterMonthIndex: rule.insertAfterMonthIndex,
         category: 1,
@@ -1591,7 +1755,7 @@ function buildMonthsForYear(
         }
       })),
     ...definition.intercalaryDays
-      .filter((rule) => isIntercalaryDayActive(rule, year))
+      .filter((rule) => isIntercalaryDayActive(definition, rule, year))
       .map((rule) => ({
         insertAfterMonthIndex: clamp(rule.insertAfterMonthIndex, -1, maxMonthIndex),
         category: 2,
@@ -1640,27 +1804,39 @@ function buildMonthsForYear(
 }
 
 function isLeapCycleActive(
-  rule: Pick<FantasyLeapMonthRule | FantasyLeapDayRule, "cycleYears" | "leapYearPositions">,
+  definition: FantasyCalendarDefinition,
+	rule: Pick<FantasyLeapMonthRule | FantasyLeapDayRule, "cycleYears" | "leapYearPositions">,
   year: number
 ): boolean {
   const cycleYears = Math.max(1, Math.trunc(rule.cycleYears || 1));
-  const cyclePosition = mod(year - 1, cycleYears) + 1;
+  const cyclePosition =
+    mod(
+      getCalendarYearSequence(definition, year) - 1,
+      cycleYears
+    ) + 1;
   return rule.leapYearPositions.includes(cyclePosition);
 }
 
 function isIntercalaryDayActive(
-  rule: FantasyIntercalaryDayRule,
+  definition: FantasyCalendarDefinition,
+	rule: FantasyIntercalaryDayRule,
   year: number
 ): boolean {
+	const sequenceYear = getCalendarYearSequence(definition, year);
+
   if (
     rule.skipYearsDivisibleBy.some(
-      (divisor) => divisor > 0 && mod(year, divisor) === 0
+      (divisor) => divisor > 0 && mod(sequenceYear, divisor) === 0
     )
   ) {
     return false;
   }
 
-  const cyclePosition = mod(year - 1, rule.cycleYears) + 1;
+  const cyclePosition =
+    mod(
+      sequenceYear - 1,
+      rule.cycleYears
+    ) + 1;
   return rule.activeYearPositions.includes(cyclePosition);
 }
 
@@ -1850,7 +2026,15 @@ function getAbsoluteDayWithIntercalationCycleReset(
     return getAbsoluteDay(definition, date);
   }
 
-  const cycleStartYear = getYearCycleStartYear(date.year, cycleYears);
+  const sequenceYear = getCalendarYearSequence(definition, date.year);
+  const cycleStartSequenceYear = getYearCycleStartSequenceYear(
+    sequenceYear,
+    cycleYears
+  );
+  const cycleStartYear = getCalendarYearFromSequence(
+    definition,
+    cycleStartSequenceYear
+  );
   const total =
     getDaysBeforeYear(definition, date.year) -
     getDaysBeforeYear(definition, cycleStartYear);
@@ -1876,8 +2060,11 @@ function getIntercalationCycleYears(
   return cycleYears.reduce((current, next) => leastCommonMultiple(current, next), 1);
 }
 
-function getYearCycleStartYear(year: number, cycleYears: number): number {
-  return Math.floor((year - 1) / cycleYears) * cycleYears + 1;
+function getYearCycleStartSequenceYear(
+  sequenceYear: number,
+  cycleYears: number
+): number {
+  return Math.floor((sequenceYear - 1) / cycleYears) * cycleYears + 1;
 }
 
 function greatestCommonDivisor(left: number, right: number): number {
@@ -1900,7 +2087,10 @@ function leastCommonMultiple(left: number, right: number): number {
   return Math.min(10000, Math.trunc((a * b) / greatestCommonDivisor(a, b)));
 }
 
-export function buildDefaultEras(label: string): FantasyEra[] {
+export function buildDefaultEras(
+  label: string,
+  hasYearZero = true
+): FantasyEra[] {
   const shortName = label.trim().length > 0 ? label.trim() : "ERA";
 
   return [
@@ -1908,7 +2098,7 @@ export function buildDefaultEras(label: string): FantasyEra[] {
       id: slugify(shortName),
       name: "Era 1",
       shortName,
-      startYear: 0,
+      startYear: hasYearZero ? 0 : 1,
       endYear: undefined,
       endMonthIndex: undefined,
       endDay: undefined,
@@ -1922,6 +2112,8 @@ export function getEraForDate(
   definition: FantasyCalendarDefinition,
   date: FantasyDate
 ): FantasyEra | null {
+  const normalizedDate = clampDate(date, definition);
+
   for (let index = definition.eras.length - 1; index >= 0; index -= 1) {
     const era = definition.eras[index];
     if (!era) {
@@ -1929,7 +2121,7 @@ export function getEraForDate(
     }
 
     const startsBeforeOrOn =
-      compareDateParts(date, {
+      compareDateParts(normalizedDate, {
         year: era.startYear,
         monthIndex: era.startMonthIndex,
         day: era.startDay
@@ -1942,7 +2134,7 @@ export function getEraForDate(
     if (typeof era.endYear !== "number") {
       return era;
     }
-    if (compareDateParts(date, buildEraEndDate(era, definition.months)) <= 0) {
+    if (compareDateParts(normalizedDate, buildEraEndDate(era, definition.months)) <= 0) {
       return era;
     }
   }
@@ -1960,6 +2152,8 @@ export function getEpochForDate(
   definition: FantasyCalendarDefinition,
   date: FantasyDate
 ): FantasyEpoch | null {
+	const normalizedDate = clampDate(date, definition);
+
   for (let index = definition.epochs.length - 1; index >= 0; index -= 1) {
     const epoch = definition.epochs[index];
 
@@ -1968,7 +2162,7 @@ export function getEpochForDate(
     }
 
     const startsBeforeOrOn =
-      compareDateParts(date, {
+      compareDateParts(normalizedDate, {
         year: epoch.startYear,
         monthIndex: epoch.startMonthIndex,
         day: epoch.startDay
@@ -1984,7 +2178,7 @@ export function getEpochForDate(
 
     if (
       compareDateParts(
-        date,
+        normalizedDate,
         buildEpochEndDate(epoch, definition.months)
       ) <= 0
     ) {
@@ -2009,7 +2203,7 @@ export function clampDate(
   date: FantasyDate,
   definition: FantasyCalendarDefinition
 ): FantasyDate {
-  const year = Math.trunc(Number(date.year) || 0);
+  const year = normalizeCalendarYear(definition, date.year);
   const months = getMonthsForYear(definition, year);
   const monthIndex = mod(Math.trunc(Number(date.monthIndex) || 0), months.length);
   const day = Math.min(
@@ -2030,13 +2224,18 @@ export function getEraYear(
   definition: FantasyCalendarDefinition,
   date: FantasyDate
 ): number {
-  const era = getEraForDate(definition, date);
+  const normalizedDate = clampDate(date, definition);
+  const era = getEraForDate(definition, normalizedDate);
 
   if (!era) {
-    return date.year;
+    return normalizedDate.year;
   }
 
-  return date.year - era.startYear + 1;
+  return (
+    getCalendarYearSequence(definition, normalizedDate.year) -
+    getCalendarYearSequence(definition, era.startYear) +
+    1
+  );
 }
 
 export function getDisplayYearValue(
@@ -2045,8 +2244,12 @@ export function getDisplayYearValue(
 ): number {
   const date =
     typeof input === "number"
-      ? { year: input, monthIndex: 0, day: 1 }
-      : input;
+      ? {
+          year: normalizeCalendarYear(definition, input),
+          monthIndex: 0,
+          day: 1
+        }
+      : clampDate(input, definition);
 
   return definition.yearDisplay.eraYearMode === "relative"
     ? getEraYear(definition, date)
@@ -2078,7 +2281,10 @@ function formatAbsoluteYear(
   input: FantasyDate | number,
   variant: YearDisplayVariant
 ): string {
-  const year = typeof input === "number" ? input : input.year;
+  const year = normalizeCalendarYear(
+    definition,
+    typeof input === "number" ? input : input.year
+  );
   return formatConfiguredYearValue(definition, year, variant);
 }
 
@@ -2156,9 +2362,18 @@ export function absoluteDayToDate(
   absoluteDay: number
 ): FantasyDate {
   const target = Math.trunc(absoluteDay);
-  const estimatedYear = estimateYearFromAbsoluteDay(definition, target);
-  const year = findYearForAbsoluteDay(definition, target, estimatedYear);
-  const remaining = target - getDaysBeforeYear(definition, year);
+  const estimatedSequenceYear = estimateSequenceYearFromAbsoluteDay(
+    definition,
+    target
+  );
+  const sequenceYear = findSequenceYearForAbsoluteDay(
+    definition,
+    target,
+    estimatedSequenceYear
+  );
+  const year = getCalendarYearFromSequence(definition, sequenceYear);
+  const remaining =
+    target - getDaysBeforeSequenceYear(definition, sequenceYear);
 
   return {
     year,
@@ -2246,7 +2461,7 @@ export function shiftDay(
     } else if (current.monthIndex < months.length - 1) {
       current = { ...current, monthIndex: current.monthIndex + 1, day: 1 };
     } else {
-      current = { year: current.year + 1, monthIndex: 0, day: 1 };
+      current = { year: shiftCalendarYear(definition, current.year, 1), monthIndex: 0, day: 1 };
     }
 
     remaining -= 1;
@@ -2264,7 +2479,7 @@ export function shiftDay(
         day: months[prevMonthIndex]?.days ?? 1
       };
     } else {
-      const prevYear = current.year - 1;
+      const prevYear = shiftCalendarYear(definition, current.year, -1);
       const prevMonths = getMonthsForYear(definition, prevYear);
       const prevMonthIndex = Math.max(0, prevMonths.length - 1);
       current = {
@@ -2285,16 +2500,17 @@ export function shiftMonth(
   delta: number,
   definition: FantasyCalendarDefinition
 ): FantasyDate {
-  let year = date.year;
-  let monthIndex = date.monthIndex + delta;
+  const normalizedDate = clampDate(date, definition);
+  let year = normalizedDate.year;
+  let monthIndex = normalizedDate.monthIndex + Math.trunc(delta);
 
   while (monthIndex >= getMonthsForYear(definition, year).length) {
     monthIndex -= getMonthsForYear(definition, year).length;
-    year++;
+    year = shiftCalendarYear(definition, year, 1);
   }
 
   while (monthIndex < 0) {
-    year--;
+    year = shiftCalendarYear(definition, year, -1);
     monthIndex += getMonthsForYear(definition, year).length;
   }
   
@@ -2303,7 +2519,7 @@ export function shiftMonth(
   return {
     year,
     monthIndex,
-    day: Math.min(date.day, months[monthIndex]?.days ?? 1)
+    day: Math.min(normalizedDate.day, months[monthIndex]?.days ?? 1)
   };
 }
 
@@ -2312,14 +2528,19 @@ export function shiftYear(
   delta: number,
   definition: FantasyCalendarDefinition
 ): FantasyDate {
-  const year = date.year + delta;
+  const normalizedDate = clampDate(date, definition);
+  const year = shiftCalendarYear(
+    definition,
+    normalizedDate.year,
+    delta
+  );
   const months = getMonthsForYear(definition, year);
-  const monthIndex = Math.min(date.monthIndex, Math.max(0, months.length - 1));
+  const monthIndex = Math.min(normalizedDate.monthIndex, Math.max(0, months.length - 1));
 
   return {
     year,
     monthIndex,
-    day: Math.min(date.day, months[monthIndex]?.days ?? 1)
+    day: Math.min(normalizedDate.day, months[monthIndex]?.days ?? 1)
   };
 }
 
@@ -2505,7 +2726,7 @@ function getInlineIntercalaryDaysForBaseMonth(
   const months = getMonthsForYear(definition, year);
 
   return definition.intercalaryDays
-    .filter((rule) => isIntercalaryDayActive(rule, year))
+    .filter((rule) => isIntercalaryDayActive(definition, rule, year))
     .filter((rule) => rule.weekdayMode === "normal")
     .filter((rule) => rule.displayPosition === displayPosition)
     .filter((rule) => rule.insertAfterMonthIndex === insertAfterMonthIndex)
@@ -2568,7 +2789,10 @@ export function getNamedYear(
   definition: FantasyCalendarDefinition,
   year: number
 ): string | null {
-  const entry = definition.yearNames.find((candidate) => candidate.year === year);
+  const normalizedYear = normalizeCalendarYear(definition, year);
+  const entry = definition.yearNames.find(
+    (candidate) => candidate.year === normalizedYear
+  );
   return entry?.name ?? null;
 }
 
@@ -2577,10 +2801,10 @@ export function formatYearLabel(
   input: FantasyDate | number,
   variant: YearDisplayVariant = "verbose"
 ): string {
-  const absoluteYear =
-    typeof input === "number"
-      ? input
-      : input.year;
+  const absoluteYear = normalizeCalendarYear(
+    definition,
+    typeof input === "number" ? input : input.year
+  );
   const namedYear = getNamedYear(definition, absoluteYear);
 
   if (!namedYear) {
@@ -2790,7 +3014,7 @@ function getYearContext(
   definition: FantasyCalendarDefinition,
   year: number
 ): YearComputationContext {
-  const normalizedYear = Math.trunc(Number(year) || 0);
+  const normalizedYear = normalizeCalendarYear(definition, year);
   let cache = YEAR_CONTEXT_CACHE.get(definition);
 
   if (!cache) {
@@ -2847,17 +3071,29 @@ function getDaysBeforeYear(
   definition: FantasyCalendarDefinition,
   year: number
 ): number {
-  const normalizedYear = Math.trunc(Number(year) || 0);
+  return getDaysBeforeSequenceYear(
+    definition,
+    getCalendarYearSequence(definition, year)
+  );
+}
 
-  if (normalizedYear === 0) {
+function getDaysBeforeSequenceYear(
+  definition: FantasyCalendarDefinition,
+  sequenceYear: number
+): number {
+  const normalizedSequenceYear = Math.trunc(Number(sequenceYear) || 0);
+
+  if (normalizedSequenceYear === 0) {
     return 0;
   }
 
   const definitionContext = getDefinitionComputationContext(definition);
-  let total = normalizedYear * definitionContext.baseYearLength;
+  let total = normalizedSequenceYear * definitionContext.baseYearLength;
 
   definitionContext.leapRuleSummaries.forEach((rule) => {
-    total += rule.extraDays * countRuleOccurrencesBeforeYear(rule, normalizedYear);
+    total +=
+      rule.extraDays *
+      countRuleOccurrencesBeforeSequenceYear(rule, normalizedSequenceYear);
   });
 
   return total;
@@ -2867,32 +3103,49 @@ function getWeekdayDaysBeforeYear(
   definition: FantasyCalendarDefinition,
   year: number
 ): number {
-  const normalizedYear = Math.trunc(Number(year) || 0);
+  return getWeekdayDaysBeforeSequenceYear(
+    definition,
+    getCalendarYearSequence(definition, year)
+  );
+}
 
-  if (normalizedYear === 0) {
+function getWeekdayDaysBeforeSequenceYear(
+  definition: FantasyCalendarDefinition,
+  sequenceYear: number
+): number {
+  const normalizedSequenceYear = Math.trunc(Number(sequenceYear) || 0);
+
+  if (normalizedSequenceYear === 0) {
     return 0;
   }
 
   const definitionContext = getDefinitionComputationContext(definition);
-  let total = normalizedYear * definitionContext.baseWeekdayLength;
+  let total =
+    normalizedSequenceYear *
+    definitionContext.baseWeekdayLength;
 
   definitionContext.leapRuleSummaries.forEach((rule) => {
-    total += rule.extraWeekdayDays * countRuleOccurrencesBeforeYear(rule, normalizedYear);
+    total +=
+      rule.extraWeekdayDays *
+      countRuleOccurrencesBeforeSequenceYear(
+        rule,
+        normalizedSequenceYear
+      );
   });
 
   return total;
 }
 
-function countRuleOccurrencesBeforeYear(
+function countRuleOccurrencesBeforeSequenceYear(
   rule: LeapRuleComputationSummary,
-  year: number
+  sequenceYear: number
 ): number {
-  if (year > 0) {
-    return countRuleOccurrencesInRange(rule, 0, year - 1);
+  if (sequenceYear > 0) {
+    return countRuleOccurrencesInRange(rule, 0, sequenceYear - 1);
   }
 
-  if (year < 0) {
-    return -countRuleOccurrencesInRange(rule, year, -1);
+  if (sequenceYear < 0) {
+    return -countRuleOccurrencesInRange(rule, sequenceYear, -1);
   }
 
   return 0;
@@ -3069,7 +3322,7 @@ function floorDiv(value: number, divisor: number): number {
   return Math.floor(value / divisor);
 }
 
-function estimateYearFromAbsoluteDay(
+function estimateSequenceYearFromAbsoluteDay(
   definition: FantasyCalendarDefinition,
   absoluteDay: number
 ): number {
@@ -3081,52 +3334,55 @@ function estimateYearFromAbsoluteDay(
   return Math.floor(absoluteDay / baseYearLength);
 }
 
-function findYearForAbsoluteDay(
+function findSequenceYearForAbsoluteDay(
   definition: FantasyCalendarDefinition,
   absoluteDay: number,
-  estimatedYear: number
+  estimatedSequenceYear: number
 ): number {
-  const estimateStart = getDaysBeforeYear(definition, estimatedYear);
+  const estimateStart = getDaysBeforeSequenceYear(
+    definition,
+    estimatedSequenceYear
+  );
 
   if (estimateStart > absoluteDay) {
-    let high = estimatedYear;
+    let high = estimatedSequenceYear;
     let step = 1;
-    let low = estimatedYear - step;
+    let low = estimatedSequenceYear - step;
 
-    while (getDaysBeforeYear(definition, low) > absoluteDay) {
+    while (getDaysBeforeSequenceYear(definition, low) > absoluteDay) {
       high = low;
       step *= 2;
-      low = estimatedYear - step;
+      low = estimatedSequenceYear - step;
     }
 
-    return binarySearchYear(definition, absoluteDay, low, high);
+    return binarySearchSequenceYear(definition, absoluteDay, low, high);
   }
 
-  let low = estimatedYear;
+  let low = estimatedSequenceYear;
   let step = 1;
-  let high = estimatedYear + step;
+  let high = estimatedSequenceYear + step;
 
-  while (getDaysBeforeYear(definition, high) <= absoluteDay) {
+  while (getDaysBeforeSequenceYear(definition, high) <= absoluteDay) {
     low = high;
     step *= 2;
-    high = estimatedYear + step;
+    high = estimatedSequenceYear + step;
   }
 
-  return binarySearchYear(definition, absoluteDay, low, high);
+  return binarySearchSequenceYear(definition, absoluteDay, low, high);
 }
 
-function binarySearchYear(
+function binarySearchSequenceYear(
   definition: FantasyCalendarDefinition,
   absoluteDay: number,
-  lowYearInclusive: number,
-  highYearExclusive: number
+  lowSequenceYearInclusive: number,
+  highSequenceYearExclusive: number
 ): number {
-  let low = lowYearInclusive;
-  let high = highYearExclusive;
+  let low = lowSequenceYearInclusive;
+  let high = highSequenceYearExclusive;
 
   while (low + 1 < high) {
     const mid = Math.floor((low + high) / 2);
-    const midStart = getDaysBeforeYear(definition, mid);
+    const midStart = getDaysBeforeSequenceYear(definition, mid);
 
     if (midStart <= absoluteDay) {
       low = mid;
